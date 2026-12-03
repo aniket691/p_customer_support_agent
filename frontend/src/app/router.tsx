@@ -1,0 +1,78 @@
+import { Route, Routes } from "react-router-dom";
+import { AppLayout } from "../components/layout/AppLayout";
+import { ProtectedRoute } from "../components/layout/ProtectedRoute";
+import { Card } from "../components/ui/Card";
+import { StatusBadge } from "../components/ui/StatusBadge";
+import { LoginPage } from "../features/auth/LoginPage";
+import { RegisterPage } from "../features/auth/RegisterPage";
+import { CreateOrganizationPage } from "../features/organizations/CreateOrganizationPage";
+import { DashboardPage } from "../features/organizations/DashboardPage";
+import { OrganizationMembersPage } from "../features/organizations/OrganizationMembersPage";
+import { OrganizationSettingsPage } from "../features/organizations/OrganizationSettingsPage";
+import { useHealthQuery } from "../hooks/useHealthQuery";
+
+function HomePage() {
+  const { data, isLoading, isError } = useHealthQuery();
+
+  const status = isLoading ? "loading" : isError ? "offline" : "online";
+  const label = isLoading
+    ? "Checking API..."
+    : isError
+      ? "API Unreachable"
+      : `API Status: ${data?.status ?? "ok"}`;
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-white">
+            Autonomous AI Customer Support Platform
+          </h1>
+          <p className="mt-1 text-sm text-slate-400">
+            Multi-tenant AI customer support with grounded RAG, controlled tools, and human
+            approvals.
+          </p>
+        </div>
+        <StatusBadge status={status} label={label} />
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <Card title="Multi-Tenant Core">
+          <p className="text-sm text-slate-300">
+            Strict organization-level isolation across conversations, knowledge chunks, tools, and
+            audit logs.
+          </p>
+        </Card>
+        <Card title="LangGraph Agent Runtime">
+          <p className="text-sm text-slate-300">
+            Stateful intent detection, planning, hybrid RAG retrieval, verification, and recovery.
+          </p>
+        </Card>
+        <Card title="Human-in-the-Loop">
+          <p className="text-sm text-slate-300">
+            Deterministic backend tool permissions with approval gates and seamless human
+            escalation.
+          </p>
+        </Card>
+      </div>
+    </div>
+  );
+}
+
+export function AppRouter() {
+  return (
+    <AppLayout>
+      <Routes>
+        <Route path="/" element={<HomePage />} />
+        <Route path="/login" element={<LoginPage />} />
+        <Route path="/register" element={<RegisterPage />} />
+        <Route element={<ProtectedRoute />}>
+          <Route path="/dashboard" element={<DashboardPage />} />
+          <Route path="/organizations/new" element={<CreateOrganizationPage />} />
+          <Route path="/organizations/:orgId/settings" element={<OrganizationSettingsPage />} />
+          <Route path="/organizations/:orgId/members" element={<OrganizationMembersPage />} />
+        </Route>
+      </Routes>
+    </AppLayout>
+  );
+}

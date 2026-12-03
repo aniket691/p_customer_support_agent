@@ -1,0 +1,54 @@
+from functools import lru_cache
+from typing import Literal
+
+from pydantic import Field, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+_DEV_JWT_FALLBACK = "dev-only-insecure-jwt-secret-change-in-production-32b"
+
+
+class Settings(BaseSettings):
+    """Application configuration loaded strictly from environment variables."""
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        case_sensitive=False,
+        extra="ignore",
+    )
+
+    app_name: str = "AegisSupport API"
+    app_env: str = Field(default="development")
+    debug: bool = Field(default=False)
+    api_v1_prefix: str = "/api/v1"
+    log_level: str = Field(default="INFO")
+
+    database_url: str = Field(
+        default="postgresql+asyncpg://postgres:postgres@localhost:5432/aegissupport"
+    )
+    redis_url: str = Field(default="redis://localhost:6379/0")
+    cors_origins: list[str] = Field(default_factory=lambda: ["http://localhost:5173"])
+
+    # Security & Auth
+    jwt_secret_key: str = Field(default=_DEV_JWT_FALLBACK)
+    jwt_algorithm: str = Field(default="HS256")
+    access_token_expire_minutes: int = Field(default=15, ge=1, le=120)
+    customer_token_expire_minutes: int = Field(default=1440, ge=15, le=10080)
+    refresh_token_expire_days: int = Field(default=14, ge=1, le=90)
+    refresh_cookie_name: str = Field(default="aegis_refresh_token")
+    refresh_cookie_secure: bool = Field(default=False)
+    refresh_cookie_samesite: Literal["lax", "strict", "none"] = Field(default="lax")
+
+    @model_validator(mode="after")
+    def validate_production_secrets(self) -> "Settings":
+        if self.app_env.lower() == "production" and self.jwt_secret_key == _DEV_JWT_FALLBACK:
+            raise ValueError("JWT_SECRET_KEY must be set to a strong secret in production.")
+        if len(self.jwt_secret_key) < 32:
+            raise ValueError("JWT_SECRET_KEY must be at least 32 characters.")
+        return self
+
+
+@lru_cache
+def get_settings() -> Settings:
+    """Return cached application settings instance."""
+    return Settings()

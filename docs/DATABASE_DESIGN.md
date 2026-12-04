@@ -280,9 +280,9 @@ erDiagram
 | :--- | :--- | :--- | :--- |
 | `id` | `UUID` | PK | |
 | `organization_id` | `UUID` | FK -> `organizations.id` ON DELETE CASCADE, NOT NULL | |
-| `conversation_id` | `UUID` | FK -> `conversations.id` ON DELETE CASCADE, NOT NULL | |
-| `agent_run_id` | `UUID` | FK -> `agent_runs.id` ON DELETE CASCADE, NOT NULL | |
-| `tool_execution_id` | `UUID` | FK -> `tool_executions.id` ON DELETE CASCADE, UNIQUE, NOT NULL | |
+| `conversation_id` | `UUID` | FK -> `conversations.id` ON DELETE CASCADE, NULLABLE | Nullable for admin tester runs |
+| `agent_run_id` | `UUID` | FK -> `agent_runs.id` ON DELETE CASCADE, NULLABLE | |
+| `tool_execution_id` | `UUID` | FK -> `tool_executions.id` ON DELETE CASCADE, UNIQUE, NULLABLE | Set for tool approvals; executed once approved |
 | `requested_action` | `VARCHAR(160)` | NOT NULL | Summary of tool + action |
 | `reason` | `TEXT` | NOT NULL | Why agent proposed this action |
 | `risk_level` | `VARCHAR(10)` | NOT NULL | `low`, `medium`, `high` |

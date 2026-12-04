@@ -257,14 +257,6 @@ class ToolExecutor:
         db: AsyncSession,
         approval_reason: str | None,
     ) -> dict[str, Any]:
-        if conversation_id is None:
-            return {
-                "status": "approval_required",
-                "error": "This tool requires human approval, which needs a conversation context.",
-                "requires_approval": True,
-                "approval_id": None,
-            }
-
         existing = await cls._find_execution(
             organization_id=organization_id,
             idempotency_key=idempotency_key,

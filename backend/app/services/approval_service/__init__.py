@@ -66,7 +66,7 @@ class ApprovalService:
         self,
         *,
         tool_execution_id: UUID,
-        conversation_id: UUID,
+        conversation_id: UUID | None,
         agent_run_id: UUID | None,
         tool_slug: str,
         input_payload: dict[str, Any],
@@ -255,7 +255,7 @@ class ApprovalService:
             "reviewed_by": str(request.reviewed_by) if request.reviewed_by else None,
             "review_note": request.review_note,
             "reviewed_at": request.reviewed_at.isoformat() if request.reviewed_at else None,
-            "conversation_id": str(request.conversation_id),
+            "conversation_id": str(request.conversation_id) if request.conversation_id else None,
             "agent_run_id": str(request.agent_run_id) if request.agent_run_id else None,
             "tool_execution_id": (
                 str(request.tool_execution_id) if request.tool_execution_id else None

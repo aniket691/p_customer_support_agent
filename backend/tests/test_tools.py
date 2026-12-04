@@ -348,3 +348,60 @@ async def test_rejecting_approval_marks_execution_rejected(
         )
     ).scalar_one()
     assert execution.status == "rejected"
+
+
+@pytest.mark.asyncio
+async def test_admin_tester_can_create_approval_without_conversation(
+    client: AsyncClient, db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    account = await _register(client, email="tools-tester@acme.io", org_name="Tools Tester")
+    headers = _headers(account)
+    org_id = account["organization"]["id"]
+
+    created = await client.post(
+        f"/api/v1/organizations/{org_id}/tools",
+        headers=headers,
+        json=_tool_payload(slug="close_account", risk_level="high", requires_approval=True),
+    )
+    assert created.status_code == 201, created.text
+    tool_id = created.json()["id"]
+
+    tested = await client.post(
+        f"/api/v1/organizations/{org_id}/tools/{tool_id}/test",
+        headers=headers,
+        json={"input_payload": {"order_id": "A-400"}},
+    )
+    assert tested.status_code == 200, tested.text
+    result = tested.json()
+    assert result["status"] == "pending_approval"
+    assert result["approval_id"]
+    assert result["error"] is None
+
+    execution = (
+        await db_session.execute(
+            select(ToolExecution).where(ToolExecution.tool_id == UUID(tool_id))
+        )
+    ).scalar_one()
+    assert execution.status == "pending_approval"
+    assert execution.conversation_id is None
+
+    async def fake_execute_approved(
+        *, execution: ToolExecution, tool: Tool, db: AsyncSession, **_: Any
+    ) -> dict[str, Any]:
+        execution.status = "succeeded"
+        execution.executed_by_type = "human_approved"
+        await db.flush()
+        return {"status": "succeeded"}
+
+    monkeypatch.setattr(ToolExecutor, "execute_approved", fake_execute_approved)
+
+    approved = await client.post(
+        f"/api/v1/organizations/{org_id}/approvals/{result['approval_id']}/approve",
+        headers=headers,
+        json={"note": "Reviewed in the admin tester."},
+    )
+    assert approved.status_code == 200, approved.text
+    assert approved.json()["status"] == "approved"
+
+    await db_session.refresh(execution)
+    assert execution.status == "succeeded"

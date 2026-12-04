@@ -24,6 +24,11 @@ class OrganizationRepository:
         result = await self.session.execute(stmt)
         return result.scalar_one_or_none()
 
+    async def get_by_slug(self, slug: str) -> Organization | None:
+        stmt = select(Organization).where(Organization.slug == slug)
+        result = await self.session.execute(stmt)
+        return result.scalar_one_or_none()
+
     async def create(
         self,
         *,

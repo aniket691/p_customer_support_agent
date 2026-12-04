@@ -115,3 +115,41 @@ def require_org_membership(
         )
 
     return dependency
+
+
+async def get_org_context_by_slug(
+    org_slug: str = Path(...),
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db_session),
+) -> OrgContext:
+    """Resolve an organization by public slug and enforce membership.
+
+    Portal routes use the slug instead of an internal UUID, but tenant
+    isolation is still enforced through the same membership check.
+    """
+    org_repo = OrganizationRepository(db)
+    organization = await org_repo.get_by_slug(org_slug)
+    if organization is None:
+        raise AppError(
+            code="ORGANIZATION_NOT_FOUND",
+            message="Organization not found.",
+            status_code=404,
+        )
+
+    membership = await org_repo.get_membership(
+        organization_id=organization.id,
+        user_id=current_user.id,
+    )
+    if membership is None:
+        raise AppError(
+            code="FORBIDDEN",
+            message="You do not have access to this organization.",
+            status_code=403,
+        )
+
+    return OrgContext(
+        user=current_user,
+        organization=organization,
+        membership=membership,
+        role=OrgRole(membership.role),
+    )

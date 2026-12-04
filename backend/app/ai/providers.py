@@ -89,13 +89,11 @@ class LLMProvider(Protocol):
 
 
 class GroqLLMProvider:
-    """Initial implementation using Groq as the LLM provider.
+    """Groq implementation of the provider-independent LLM interface.
 
-    Wraps the official Groq Python client (or LangChain-Groq adapter) with
-    automatic retry with exponential backoff on 429/5xx errors.
-
-    This class is the concrete initial implementation of the LLMProvider protocol.
-    Other providers can be added by implementing the same protocol interface.
+    Uses the official async Groq client so FastAPI's event loop is never
+    blocked during inference. Timeouts and retries are bounded in the client
+    constructor; callers still receive a clear RuntimeError on failure.
     """
 
     def __init__(self, api_key: str, default_model: str | None = None):
@@ -105,90 +103,103 @@ class GroqLLMProvider:
             api_key: Groq API key for authentication.
             default_model: Default model name if not overridden per-request.
         """
-        import groq
+        from groq import AsyncGroq
 
-        self.client = groq.Groq(api_key=api_key)
+        if not api_key or not api_key.strip():
+            raise ValueError("Groq API key is required")
+
+        self.client = AsyncGroq(
+            api_key=api_key.strip(),
+            timeout=45.0,
+            max_retries=2,
+        )
         self.default_model = default_model or "llama-3.3-70b-versatile"
+
+    @staticmethod
+    def _serialize_messages(
+        messages: list[LLMMessage] | list[dict[str, str]],
+    ) -> list[dict[str, str]]:
+        """Normalize LLMMessage models or role/content dicts into Groq's format."""
+        serialized: list[dict[str, str]] = []
+        for message in messages:
+            if isinstance(message, LLMMessage):
+                serialized.append({"role": message.role, "content": message.content})
+            elif isinstance(message, dict):
+                serialized.append(
+                    {"role": str(message["role"]), "content": str(message["content"])}
+                )
+            else:
+                raise TypeError("messages must contain LLMMessage instances or role/content dicts")
+        return serialized
 
     async def generate(
         self,
-        messages: list[LLMMessage],
+        messages: list[LLMMessage] | list[dict[str, str]],
         *,
         model: str | None = None,
         temperature: float = 0.2,
         max_tokens: int = 1024,
     ) -> LLMResponse:
-        """Generate text from Groq LLM.
-
-        Args:
-            messages: Conversation history.
-            model: Model override; falls back to default_model.
-            temperature: Sampling temperature.
-            max_tokens: Max tokens to generate.
-
-        Returns:
-            LLMResponse with the generated content and token usage.
-        """
+        """Generate text from Groq without blocking the event loop."""
         model_name = model or self.default_model
         try:
-            response = self.client.chat.completions.create(
+            response = await self.client.chat.completions.create(
                 model=model_name,
-                messages=[{"role": m.role, "content": m.content} for m in messages],
+                messages=self._serialize_messages(messages),
                 temperature=temperature,
                 max_tokens=max_tokens,
             )
-            return LLMResponse(
-                content=response.choices[0].message.content or "",
-                model=response.model,
-                tokens={
-                    "prompt": response.usage.prompt_tokens if response.usage else 0,
-                    "completion": response.usage.completion_tokens if response.usage else 0,
-                    "total": response.usage.total_tokens if response.usage else 0,
-                },
-                finish_reason=response.choices[0].finish_reason,
-            )
         except Exception as exc:
-            # Re-raise as a domain-specific error; callers should implement
-            # retry / circuit-breaker logic.
             raise RuntimeError(f"Groq LLM call failed: {exc}") from exc
+
+        choice = response.choices[0]
+        usage = response.usage
+        return LLMResponse(
+            content=choice.message.content or "",
+            model=response.model,
+            tokens={
+                "prompt": usage.prompt_tokens if usage else 0,
+                "completion": usage.completion_tokens if usage else 0,
+                "total": usage.total_tokens if usage else 0,
+            },
+            finish_reason=choice.finish_reason,
+        )
 
     async def generate_structured(
         self,
-        messages: list[LLMMessage],
+        messages: list[LLMMessage] | list[dict[str, str]],
         schema: type[TModel],
         *,
         model: str | None = None,
         temperature: float = 0.0,
     ) -> TModel:
-        """Generate structured output from Groq LLM.
+        """Generate JSON validated against a Pydantic schema.
 
-        Uses the Groq chat completion API. The model is expected to return
-        JSON that conforms to the provided Pydantic schema. If the model
-        returns non-JSON or invalid JSON, a validation error will be raised
-        by Pydantic.
-
-        Args:
-            messages: Conversation history.
-            schema: Pydantic model the response must conform to.
-            model: Model override.
-            temperature: Low temperature recommended for structured outputs.
-
-        Returns:
-            A validated Pydantic instance of TModel.
+        Groq's JSON mode constrains the response to valid JSON; Pydantic then
+        validates shape and types. Invalid JSON or schema mismatches surface
+        as explicit errors instead of silently degrading into prose.
         """
-        model_name = model or self.default_model
-        response = await self.generate(
-            messages=messages,
-            model=model_name,
-            temperature=temperature,
-            max_tokens=4096,
-        )
         import json
 
+        model_name = model or self.default_model
         try:
-            data = json.loads(response.content)
+            response = await self.client.chat.completions.create(
+                model=model_name,
+                messages=self._serialize_messages(messages),
+                temperature=temperature,
+                max_tokens=4096,
+                response_format={"type": "json_object"},
+            )
+        except Exception as exc:
+            raise RuntimeError(f"Groq structured LLM call failed: {exc}") from exc
+
+        content = response.choices[0].message.content or ""
+        try:
+            data = json.loads(content)
         except json.JSONDecodeError as exc:
-            raise ValueError(
-                f"LLM structured output was not valid JSON: {response.content[:200]}"
-            ) from exc
+            raise ValueError(f"LLM structured output was not valid JSON: {content[:200]}") from exc
+
+        if schema is dict:
+            return data  # type: ignore[return-value]
+
         return schema.model_validate(data)

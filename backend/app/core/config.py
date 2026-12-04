@@ -1,7 +1,7 @@
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field, model_validator
+from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _DEV_JWT_FALLBACK = "dev-only-insecure-jwt-secret-change-in-production-32b"
@@ -38,6 +38,35 @@ class Settings(BaseSettings):
     refresh_cookie_name: str = Field(default="aegis_refresh_token")
     refresh_cookie_secure: bool = Field(default=False)
     refresh_cookie_samesite: Literal["lax", "strict", "none"] = Field(default="lax")
+
+    # AI Providers
+    llm_provider: str = Field(default="groq")
+    groq_api_key: SecretStr = Field(default=SecretStr(""))
+    llm_default_model: str = Field(default="llama-3.3-70b-versatile")
+
+    embedding_provider: str = Field(default="openai_compatible")
+    embedding_api_key: SecretStr = Field(default=SecretStr(""))
+    embedding_base_url: str = Field(default="https://api.openai.com/v1")
+    embedding_model: str = Field(default="text-embedding-3-small")
+    embedding_dimensions: int = Field(default=1536, ge=1)
+
+    def require_groq_key(self) -> str:
+        """Return the Groq API key or raise a clear configuration error."""
+        key = self.groq_api_key.get_secret_value().strip()
+        if not key:
+            raise RuntimeError(
+                "GROQ_API_KEY is not set. Add it to backend/.env or the process environment."
+            )
+        return key
+
+    def require_embedding_key(self) -> str:
+        """Return the embedding API key or raise a clear configuration error."""
+        key = self.embedding_api_key.get_secret_value().strip()
+        if not key:
+            raise RuntimeError(
+                "EMBEDDING_API_KEY is not set. Add it to backend/.env or the process environment."
+            )
+        return key
 
     @model_validator(mode="after")
     def validate_production_secrets(self) -> "Settings":

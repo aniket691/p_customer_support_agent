@@ -31,6 +31,19 @@ export function DashboardPage() {
 
       {activeOrg ? (
         <div className="grid gap-4 sm:grid-cols-2">
+          <Card title="Customer Chat">
+            <p className="mb-4 text-sm text-slate-300">
+              Message the AI agent end to end: intent, planning, verified reply, and
+              resolved or escalated status.
+            </p>
+            <Link
+              to="/chat"
+              className="text-sm font-medium text-indigo-400 hover:text-indigo-300"
+            >
+              Open support chat →
+            </Link>
+          </Card>
+
           <Card title="Organization Settings">
             <p className="mb-4 text-sm text-slate-300">
               Configure tenant profile, timezone, and default support contact settings.

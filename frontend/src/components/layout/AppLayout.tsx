@@ -58,6 +58,9 @@ export function AppLayout({ children }: AppLayoutProps) {
                 </Link>
                 {activeOrg ? (
                   <>
+                    <Link to="/chat" className="hover:text-white">
+                      Support chat
+                    </Link>
                     <Link
                       to={`/organizations/${activeOrg.organization_id}/members`}
                       className="hover:text-white"

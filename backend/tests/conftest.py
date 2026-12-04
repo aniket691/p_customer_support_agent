@@ -29,15 +29,21 @@ async def db_session() -> AsyncGenerator[AsyncSession, None]:
 
 
 @pytest.fixture
-async def client(db_session: AsyncSession) -> AsyncGenerator[AsyncClient, None]:
-    """Provide an async HTTP test client wired to the isolated test DB session."""
-    app = create_app()
+def app(db_session: AsyncSession) -> AsyncGenerator:
+    """Build a test app wired to the isolated database session."""
+    application = create_app()
 
     async def override_get_db() -> AsyncGenerator[AsyncSession, None]:
         yield db_session
 
-    app.dependency_overrides[get_db_session] = override_get_db
+    application.dependency_overrides[get_db_session] = override_get_db
+    yield application
+    application.dependency_overrides.clear()
+
+
+@pytest.fixture
+async def client(app) -> AsyncGenerator[AsyncClient, None]:
+    """Provide an async HTTP test client wired to the isolated test DB session."""
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as async_client:
         yield async_client
-    app.dependency_overrides.clear()

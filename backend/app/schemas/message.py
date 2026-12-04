@@ -24,6 +24,18 @@ class MessageIn(BaseModel):
         return v.strip()
 
 
+class StartConversationRequest(BaseModel):
+    """Input schema for opening a portal conversation."""
+
+    subject: str | None = Field(default=None, max_length=255)
+    initial_message: str | None = Field(default=None, max_length=5000)
+
+    @field_validator("initial_message")
+    @classmethod
+    def strip_initial_message(cls, v: str | None) -> str | None:
+        return v.strip() if isinstance(v, str) and v.strip() else None
+
+
 class MessageOut(BaseModel):
     """Output schema for a message in a conversation."""
 
@@ -214,6 +226,59 @@ class PortalConversationDetailOut(PortalConversationOut):
 
     messages: list[MessageOut]
     agent_run: dict | None = None
+
+
+class PortalConversationListOut(BaseModel):
+    """Paginated list of a customer's conversations."""
+
+    items: list[PortalConversationOut]
+    total: int
+    limit: int
+    offset: int
+
+
+class PortalConversationDetailEnvelope(BaseModel):
+    """Conversation summary plus its full message history."""
+
+    conversation: PortalConversationOut
+    messages: list[MessageOut]
+
+
+class AgentTurnOut(BaseModel):
+    """Summary of one agent turn, returned with the AI reply."""
+
+    status: str
+    conversation_status: str
+    intent: str | None = None
+    goal: str | None = None
+    plan: list[str] = Field(default_factory=list)
+    verification: dict = Field(default_factory=dict)
+    confidence: float = 0.0
+    latency_ms: int = 0
+    resolved: bool = False
+    trace: list[str] = Field(default_factory=list)
+
+
+class ConversationTurnOut(BaseModel):
+    """Result of posting a customer message and running the agent."""
+
+    customer_message: MessageOut
+    ai_message: MessageOut | None = None
+    agent_run: AgentTurnOut
+
+
+class PortalEscalateRequest(BaseModel):
+    """Customer-initiated escalation payload."""
+
+    reason: str | None = Field(default=None, max_length=40)
+    reason_detail: str | None = Field(default=None, max_length=500)
+
+
+class AdminConversationOut(PortalConversationOut):
+    """Admin view of a conversation, including the customer identity."""
+
+    customer_name: str | None = None
+    customer_email: str | None = None
 
 
 class HealthResponse(BaseModel):

@@ -118,3 +118,60 @@ export interface MemberAddRequest {
 export interface MemberRoleUpdateRequest {
   role: OrgRole;
 }
+
+export type SenderType = "customer" | "ai" | "human_agent" | "system";
+
+export interface MessageOut {
+  id: string;
+  conversation_id: string;
+  sender_type: SenderType;
+  sender_id: string | null;
+  content: string;
+  content_type: string;
+  citations: Record<string, unknown>[] | null;
+  metadata: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface PortalConversationOut {
+  id: string;
+  organization_id: string;
+  customer_id: string;
+  subject: string | null;
+  channel: string;
+  status: string;
+  priority: string;
+  last_message_at: string | null;
+  created_at: string;
+}
+
+export interface PortalConversationListOut {
+  items: PortalConversationOut[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+export interface PortalConversationDetailEnvelope {
+  conversation: PortalConversationOut;
+  messages: MessageOut[];
+}
+
+export interface AgentTurnOut {
+  status: string;
+  conversation_status: string;
+  intent: string | null;
+  goal: string | null;
+  plan: string[];
+  verification: Record<string, unknown>;
+  confidence: number;
+  latency_ms: number;
+  resolved: boolean;
+  trace: string[];
+}
+
+export interface ConversationTurnOut {
+  customer_message: MessageOut;
+  ai_message: MessageOut | null;
+  agent_run: AgentTurnOut;
+}

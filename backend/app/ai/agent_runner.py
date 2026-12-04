@@ -29,6 +29,7 @@ from app.ai.graph import (
     verify_response,
 )
 from app.ai.providers import GroqLLMProvider, LLMProvider
+from app.core.config import get_settings
 from app.repositories.organization_repository import OrganizationRepository
 
 
@@ -40,9 +41,10 @@ class AgentRunnerService:
         llm: LLMProvider | None = None,
         db_session=None,
     ):
+        settings = get_settings()
         self.llm = llm or GroqLLMProvider(
-            api_key="groq-api-key-placeholder",
-            default_model="llama-3.3-70b-versatile",
+            api_key=settings.require_groq_key(),
+            default_model=settings.llm_default_model,
         )
         self.db_session = db_session or self._get_db_session()
 

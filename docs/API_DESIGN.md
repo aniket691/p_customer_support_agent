@@ -84,12 +84,13 @@ All endpoints under `/organizations/{org_id}` require authenticated membership i
 
 | Method | Path | Min Role | Request Body / Query | Response |
 | :--- | :--- | :--- | :--- | :--- |
-| `POST` | `/organizations/{org_id}/documents` | `admin` | `multipart/form-data` (`file`, `title`?) OR JSON (`title`, `source_type="manual"`, `content`) | `202`: `DocumentOut` (`status="pending"`) |
+| `POST` | `/organizations/{org_id}/documents` | `admin` | JSON (`title`, `source_type="manual"`, `content`) | `201`: `DocumentOut` (`status="indexed"`) |
+| `POST` | `/organizations/{org_id}/documents/upload` | `admin` | `multipart/form-data` (`file`, `title`?) | `201`: `DocumentOut` (`status="indexed"`) |
 | `GET` | `/organizations/{org_id}/documents` | `viewer` | `?status=&limit=&offset=` | `200`: `Paginated[DocumentOut]` |
 | `GET` | `/organizations/{org_id}/documents/{doc_id}` | `viewer` | - | `200`: `DocumentOut` |
 | `DELETE` | `/organizations/{org_id}/documents/{doc_id}` | `admin` | - | `204 No Content` |
 | `POST` | `/organizations/{org_id}/documents/{doc_id}/reindex` | `admin` | - | `202`: `DocumentOut` |
-| `POST` | `/organizations/{org_id}/knowledge/search` | `viewer` | `{"query", "top_k": 5}` | `200`: `{"results": [{"document_id", "title", "chunk_id", "content", "score"}]}` |
+| `POST` | `/organizations/{org_id}/knowledge/search` | `viewer` | `{"query", "top_k": 5}` | `200`: `{"results": [{"document_id", "title", "chunk_id", "content", "snippet", "score"}]}` |
 
 ---
 

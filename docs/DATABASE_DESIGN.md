@@ -146,6 +146,7 @@ erDiagram
 | `file_size_bytes` | `BIGINT` | NULLABLE | |
 | `storage_path` | `TEXT` | NULLABLE | Tenant-prefixed storage key |
 | `checksum_sha256` | `VARCHAR(64)` | NULLABLE | Deduplication & integrity |
+| `content` | `TEXT` | NULLABLE | Raw text retained so a document can be re-indexed |
 | `status` | `VARCHAR(20)` | NOT NULL, DEFAULT `'pending'` | `pending`, `processing`, `indexed`, `failed` |
 | `error_message` | `TEXT` | NULLABLE | Sanitized failure reason |
 | `chunk_count` | `INTEGER` | NOT NULL, DEFAULT `0` | |

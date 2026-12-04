@@ -285,6 +285,7 @@ class ConversationService:
         content: str,
         sender_id: UUID | None = None,
         metadata: dict | None = None,
+        citations: list[dict] | None = None,
     ) -> Message:
         """Persist one message and return the ORM row."""
         message = Message(
@@ -294,6 +295,7 @@ class ConversationService:
             sender_id=sender_id,
             content=content,
             content_type="text",
+            citations=citations or None,
             metadata_=metadata or {},
         )
         self.db.add(message)
@@ -381,6 +383,7 @@ class ConversationService:
             sender_type=SenderType.AI.value,
             content=turn.response,
             metadata=turn.as_summary(),
+            citations=turn.citations,
         )
 
         conversation.detected_intent = turn.intent

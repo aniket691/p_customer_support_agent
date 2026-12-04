@@ -12,6 +12,7 @@ testable while still letting the API record every turn.
 from __future__ import annotations
 
 import time
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -35,6 +36,7 @@ class AgentTurnResult:
     trace: list[str] = field(default_factory=list)
     latency_ms: int = 0
     resolved: bool = False
+    citations: list[dict[str, Any]] = field(default_factory=list)
 
     def as_summary(self) -> dict[str, Any]:
         """Return the JSON-safe summary stored in message metadata."""
@@ -49,6 +51,7 @@ class AgentTurnResult:
             "latency_ms": self.latency_ms,
             "resolved": self.resolved,
             "trace": self.trace,
+            "citations": self.citations,
         }
 
 
@@ -102,6 +105,7 @@ class AgentTurnService:
         max_tokens: int = 512,
         system_prompt: str | None = None,
         confidence_threshold: float = 0.65,
+        retriever: Callable[[str], Awaitable[list[dict[str, Any]]]] | None = None,
     ) -> None:
         self.llm = llm
         self.llm_model = llm_model
@@ -109,6 +113,7 @@ class AgentTurnService:
         self.max_tokens = max_tokens
         self.system_prompt = system_prompt
         self.confidence_threshold = confidence_threshold
+        self.retriever = retriever
 
     async def run(
         self,
@@ -118,7 +123,7 @@ class AgentTurnService:
     ) -> AgentTurnResult:
         """Execute one turn and return a persisted-ready result."""
         started = time.perf_counter()
-        workflow = build_workflow(self.llm)
+        workflow = build_workflow(self.llm, retriever=self.retriever)
         state = initial_state(
             user_message,
             system_prompt=self.system_prompt,
@@ -145,4 +150,5 @@ class AgentTurnService:
             trace=list(result.get("trace") or []),
             latency_ms=latency_ms,
             resolved=resolved,
+            citations=list(result.get("citations") or []),
         )

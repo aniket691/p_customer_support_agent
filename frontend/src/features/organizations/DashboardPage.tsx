@@ -44,6 +44,19 @@ export function DashboardPage() {
             </Link>
           </Card>
 
+          <Card title="Knowledge Base">
+            <p className="mb-4 text-sm text-slate-300">
+              Add policies and FAQs. The agent retrieves tenant-scoped chunks and cites
+              them in verified answers.
+            </p>
+            <Link
+              to="/knowledge"
+              className="text-sm font-medium text-indigo-400 hover:text-indigo-300"
+            >
+              Manage knowledge →
+            </Link>
+          </Card>
+
           <Card title="Organization Settings">
             <p className="mb-4 text-sm text-slate-300">
               Configure tenant profile, timezone, and default support contact settings.

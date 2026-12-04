@@ -15,6 +15,7 @@ from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.dependencies import LLMFactory, get_llm_factory
+from app.ai.embeddings import get_embedding_provider
 from app.core.config import Settings, get_settings
 from app.core.dependencies import (
     OrgContext,
@@ -39,6 +40,7 @@ from app.schemas.message import (
 )
 from app.services.agent_turn_service import AgentTurnService
 from app.services.conversation_service import ConversationService
+from app.services.knowledge_service import KnowledgeService
 
 portal_router = APIRouter(prefix="/portal/{org_slug}/conversations", tags=["portal"])
 admin_router = APIRouter(prefix="/organizations/{org_id}/conversations", tags=["conversations"])
@@ -163,11 +165,32 @@ async def send_message(
     # Commit before the LLM call so the customer's text survives provider errors.
     await db.commit()
 
+    async def retrieve(query: str) -> list[dict]:
+        """Retrieve tenant knowledge for the current message.
+
+        The provider is built lazily and the workflow treats retrieval errors as
+        "no context", so a misconfigured embedding backend never blocks a turn.
+        """
+        knowledge = KnowledgeService(
+            db,
+            get_embedding_provider(settings),
+            chunk_size=settings.chunk_size_chars,
+            chunk_overlap=settings.chunk_overlap_chars,
+        )
+        return await knowledge.search(
+            organization_id=ctx.organization.id,
+            query=query,
+            top_k=settings.rag_top_k,
+            candidate_k=settings.rag_candidate_k,
+            min_score=settings.rag_min_score,
+        )
+
     try:
         agent = AgentTurnService(
             llm_factory(),
             llm_model=settings.llm_default_model,
             system_prompt=None,
+            retriever=retrieve,
         )
         ai_message, agent_run = await service.run_agent_turn(
             conversation=conversation,

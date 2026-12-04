@@ -6,6 +6,7 @@ import { StatusBadge } from "../components/ui/StatusBadge";
 import { LoginPage } from "../features/auth/LoginPage";
 import { RegisterPage } from "../features/auth/RegisterPage";
 import { ChatPage } from "../features/conversations/ChatPage";
+import { KnowledgeBasePage } from "../features/knowledge/KnowledgeBasePage";
 import { CreateOrganizationPage } from "../features/organizations/CreateOrganizationPage";
 import { DashboardPage } from "../features/organizations/DashboardPage";
 import { OrganizationMembersPage } from "../features/organizations/OrganizationMembersPage";
@@ -70,6 +71,7 @@ export function AppRouter() {
         <Route element={<ProtectedRoute />}>
           <Route path="/dashboard" element={<DashboardPage />} />
           <Route path="/chat" element={<ChatPage />} />
+          <Route path="/knowledge" element={<KnowledgeBasePage />} />
           <Route path="/organizations/new" element={<CreateOrganizationPage />} />
           <Route path="/organizations/:orgId/settings" element={<OrganizationSettingsPage />} />
           <Route path="/organizations/:orgId/members" element={<OrganizationMembersPage />} />

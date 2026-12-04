@@ -121,6 +121,14 @@ export interface MemberRoleUpdateRequest {
 
 export type SenderType = "customer" | "ai" | "human_agent" | "system";
 
+export interface CitationOut {
+  document_id: string;
+  title: string;
+  chunk_id: string;
+  snippet: string;
+  score: number;
+}
+
 export interface MessageOut {
   id: string;
   conversation_id: string;
@@ -128,7 +136,7 @@ export interface MessageOut {
   sender_id: string | null;
   content: string;
   content_type: string;
-  citations: Record<string, unknown>[] | null;
+  citations: CitationOut[] | null;
   metadata: Record<string, unknown>;
   created_at: string;
 }
@@ -168,10 +176,42 @@ export interface AgentTurnOut {
   latency_ms: number;
   resolved: boolean;
   trace: string[];
+  citations: CitationOut[];
 }
 
 export interface ConversationTurnOut {
   customer_message: MessageOut;
   ai_message: MessageOut | null;
   agent_run: AgentTurnOut;
+}
+
+export interface KnowledgeDocumentOut {
+  id: string;
+  organization_id: string;
+  title: string;
+  source_type: string;
+  file_name: string | null;
+  mime_type: string | null;
+  file_size_bytes: number | null;
+  status: string;
+  error_message: string | null;
+  chunk_count: number;
+  uploaded_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface KnowledgeDocumentListOut {
+  items: KnowledgeDocumentOut[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+export interface KnowledgeSearchResultOut extends CitationOut {
+  content: string;
+}
+
+export interface KnowledgeSearchOut {
+  results: KnowledgeSearchResultOut[];
 }

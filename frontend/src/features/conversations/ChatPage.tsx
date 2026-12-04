@@ -67,6 +67,22 @@ function MessageBubble({ message }: { message: MessageOut }) {
           {resolved ? " · verified resolved" : ""}
         </span>
       ) : null}
+      {!isCustomer && message.citations?.length ? (
+        <div className="max-w-[85%] space-y-1 px-1">
+          <p className="text-[11px] font-medium uppercase tracking-wide text-slate-500">
+            Sources
+          </p>
+          {message.citations.map((citation) => (
+            <div
+              key={citation.chunk_id || citation.document_id}
+              className="rounded-md border border-slate-800 bg-slate-950/60 px-2 py-1.5"
+            >
+              <p className="text-[11px] font-medium text-slate-300">{citation.title}</p>
+              <p className="text-[11px] text-slate-500">{citation.snippet}</p>
+            </div>
+          ))}
+        </div>
+      ) : null}
     </div>
   );
 }

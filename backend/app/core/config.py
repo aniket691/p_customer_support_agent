@@ -44,11 +44,18 @@ class Settings(BaseSettings):
     groq_api_key: SecretStr = Field(default=SecretStr(""))
     llm_default_model: str = Field(default="llama-3.3-70b-versatile")
 
-    embedding_provider: str = Field(default="openai_compatible")
+    embedding_provider: str = Field(default="local")
     embedding_api_key: SecretStr = Field(default=SecretStr(""))
     embedding_base_url: str = Field(default="https://api.openai.com/v1")
     embedding_model: str = Field(default="text-embedding-3-small")
     embedding_dimensions: int = Field(default=1536, ge=1)
+
+    # Retrieval (RAG)
+    rag_top_k: int = Field(default=5, ge=1, le=20)
+    rag_candidate_k: int = Field(default=30, ge=1, le=100)
+    rag_min_score: float = Field(default=0.05, ge=0.0, le=1.0)
+    chunk_size_chars: int = Field(default=800, ge=100, le=4000)
+    chunk_overlap_chars: int = Field(default=120, ge=0, le=1000)
 
     def require_groq_key(self) -> str:
         """Return the Groq API key or raise a clear configuration error."""

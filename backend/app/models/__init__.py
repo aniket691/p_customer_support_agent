@@ -14,6 +14,7 @@ from app.models.conversation import (
     SenderType,
 )
 from app.models.escalation import Escalation
+from app.models.knowledge import KnowledgeChunk, KnowledgeDocument
 from app.models.organization import Organization, OrgMembership, OrgRole, OrgStatus
 from app.models.tool import Tool
 from app.models.user import User, UserSession
@@ -34,6 +35,8 @@ __all__ = [
     "Customer",
     "Escalation",
     "Message",
+    "KnowledgeChunk",
+    "KnowledgeDocument",
     "Organization",
     "OrgMembership",
     "OrgRole",

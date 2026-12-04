@@ -257,6 +257,7 @@ class AgentTurnOut(BaseModel):
     latency_ms: int = 0
     resolved: bool = False
     trace: list[str] = Field(default_factory=list)
+    citations: list[dict] = Field(default_factory=list)
 
 
 class ConversationTurnOut(BaseModel):

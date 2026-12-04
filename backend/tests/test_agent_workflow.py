@@ -81,8 +81,9 @@ async def test_workflow_completes_with_verified_response() -> None:
     assert result["status"] == "completed"
     assert result["intent"] == "order_status"
     assert result["plan"] == ["respond"]
-    assert result["final_response"] == "Your order is on the way."
+    assert "couldn’t find enough information" in result["final_response"]
     assert result["verification"]["passed"] is True
+    assert result["verification"]["resolved"] is False
     assert "finalize" in result["trace"]
 
 

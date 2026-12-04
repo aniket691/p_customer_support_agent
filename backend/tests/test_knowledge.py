@@ -164,6 +164,8 @@ async def test_agent_turn_attaches_citations(client: AsyncClient, app) -> None:
     assert citations[0]["title"] == "Refund Policy"
     assert "30 days" in citations[0]["snippet"]
     assert body["agent_run"]["citations"] == citations
+    assert body["agent_run"]["conversation_status"] == "resolved"
+    assert body["agent_run"]["verification"]["resolved"] is True
     assert any("retrieve=1" in line for line in body["agent_run"]["trace"])
 
     detail = await client.get(f"/api/v1/portal/{slug}/conversations/{conv_id}", headers=headers)

@@ -113,14 +113,14 @@ async def test_portal_turn_persists_messages_and_resolves(client: AsyncClient, a
     assert payload["customer_message"]["sender_type"] == "customer"
     assert payload["customer_message"]["content"] == "Where is my order?"
     assert payload["ai_message"]["sender_type"] == "ai"
-    assert payload["ai_message"]["content"] == "Your order is on the way."
+    assert "couldn’t find enough information" in payload["ai_message"]["content"]
     assert payload["agent_run"]["intent"] == "order_status"
-    assert payload["agent_run"]["conversation_status"] == "resolved"
+    assert payload["agent_run"]["conversation_status"] == "ai_handling"
 
     detail = await client.get(f"/api/v1/portal/{slug}/conversations/{conv_id}", headers=headers)
     assert detail.status_code == 200, detail.text
     body = detail.json()
-    assert body["conversation"]["status"] == "resolved"
+    assert body["conversation"]["status"] == "ai_handling"
     assert [m["sender_type"] for m in body["messages"]] == ["customer", "ai"]
 
     listed = await client.get(f"/api/v1/portal/{slug}/conversations", headers=headers)

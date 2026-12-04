@@ -100,7 +100,7 @@ class AgentTurnService:
         self,
         llm: LLMProvider,
         *,
-        llm_model: str = "llama-3.3-70b-versatile",
+        llm_model: str = "openai/gpt-oss-120b",
         temperature: float = 0.2,
         max_tokens: int = 512,
         system_prompt: str | None = None,

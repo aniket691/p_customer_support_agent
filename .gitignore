@@ -22,5 +22,6 @@ frontend/.vite/
 
 # Storage & OS
 storage/
+.certs/
 .DS_Store
 Thumbs.db

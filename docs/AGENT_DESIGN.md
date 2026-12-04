@@ -40,7 +40,7 @@ class LLMProvider(Protocol):
     ) -> TModel: ...
 ```
 - **Initial Implementation:** `GroqLLMProvider` using the official Groq Python client / LangChain-Groq adapter with automatic retry with exponential backoff on `429`/`5xx`.
-- **Swap Mechanism:** Configured per-organization via `agent_configs.llm_provider` (`"groq"`) and `agent_configs.llm_model` (`"llama-3.3-70b-versatile"`).
+- **Swap Mechanism:** Configured per-organization via `agent_configs.llm_provider` (`"groq"`) and `agent_configs.llm_model` (`"openai/gpt-oss-120b"`).
 
 ### 2.2 `EmbeddingProvider` Interface
 ```python

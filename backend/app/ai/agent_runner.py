@@ -45,6 +45,7 @@ class AgentRunnerService:
         self.llm = llm or GroqLLMProvider(
             api_key=settings.require_groq_key(),
             default_model=settings.llm_default_model,
+            ca_bundle=settings.llm_ca_bundle,
         )
         self.db_session = db_session or self._get_db_session()
 
@@ -96,7 +97,7 @@ class AgentRunnerService:
                 "system_prompt": config_row.system_prompt or "",
                 "persona": config_row.persona or "Helpful, concise, accurate",
                 "llm_provider": config_row.llm_provider or "groq",
-                "llm_model": config_row.llm_model or "llama-3.3-70b-versatile",
+                "llm_model": config_row.llm_model or "openai/gpt-oss-120b",
                 "temperature": config_row.temperature or 0.2,
                 "max_tokens": config_row.max_tokens or 1024,
                 "confidence_threshold": config_row.confidence_threshold or 0.65,

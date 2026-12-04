@@ -53,7 +53,7 @@ class LLMProvider(Protocol):
 
         Args:
             messages: Conversation history as a list of role/content pairs.
-            model: The model identifier to use (e.g. "llama-3.3-70b-versatile").
+            model: The model identifier to use (e.g. "openai/gpt-oss-120b").
             temperature: Sampling temperature in [0.0, 1.0].
             max_tokens: Maximum tokens to generate.
 
@@ -96,24 +96,39 @@ class GroqLLMProvider:
     constructor; callers still receive a clear RuntimeError on failure.
     """
 
-    def __init__(self, api_key: str, default_model: str | None = None):
+    def __init__(
+        self,
+        api_key: str,
+        default_model: str | None = None,
+        ca_bundle: str | None = None,
+    ):
         """Initialize the Groq provider.
 
         Args:
             api_key: Groq API key for authentication.
             default_model: Default model name if not overridden per-request.
+            ca_bundle: Optional path to a PEM CA bundle. Use this in
+                environments with TLS inspection so the interceptor's root is
+                trusted explicitly; certificate verification stays enabled.
         """
         from groq import AsyncGroq
 
         if not api_key or not api_key.strip():
             raise ValueError("Groq API key is required")
 
+        http_client = None
+        if ca_bundle:
+            import httpx
+
+            http_client = httpx.AsyncClient(verify=ca_bundle, timeout=45.0)
+
         self.client = AsyncGroq(
             api_key=api_key.strip(),
             timeout=45.0,
             max_retries=2,
+            http_client=http_client,
         )
-        self.default_model = default_model or "llama-3.3-70b-versatile"
+        self.default_model = default_model or "openai/gpt-oss-120b"
 
     @staticmethod
     def _serialize_messages(
@@ -175,17 +190,35 @@ class GroqLLMProvider:
     ) -> TModel:
         """Generate JSON validated against a Pydantic schema.
 
-        Groq's JSON mode constrains the response to valid JSON; Pydantic then
-        validates shape and types. Invalid JSON or schema mismatches surface
-        as explicit errors instead of silently degrading into prose.
+        Groq's JSON mode constrains the response to valid JSON; the schema is
+        also injected into the prompt because JSON mode alone does not tell the
+        model which keys to emit. Pydantic then validates shape and types.
+        Invalid JSON or schema mismatches surface as explicit errors instead of
+        silently degrading into prose.
         """
         import json
 
         model_name = model or self.default_model
+        serialized = self._serialize_messages(messages)
+        if schema is not dict:
+            schema_json = json.dumps(schema.model_json_schema(), separators=(",", ":"))
+            instruction = (
+                "Respond with a single JSON object that conforms to the JSON Schema "
+                "below. Return JSON only: no markdown, no code fences, no prose. "
+                "Include every required property and use exactly the property names "
+                f"defined by the schema.\nJSON Schema:\n{schema_json}"
+            )
+            if serialized and serialized[0]["role"] == "system":
+                serialized[0] = {
+                    "role": "system",
+                    "content": f"{serialized[0]['content']}\n\n{instruction}",
+                }
+            else:
+                serialized.insert(0, {"role": "system", "content": instruction})
         try:
             response = await self.client.chat.completions.create(
                 model=model_name,
-                messages=self._serialize_messages(messages),
+                messages=serialized,
                 temperature=temperature,
                 max_tokens=4096,
                 response_format={"type": "json_object"},

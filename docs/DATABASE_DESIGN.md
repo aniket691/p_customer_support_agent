@@ -124,7 +124,7 @@ erDiagram
 | `system_prompt` | `TEXT` | NOT NULL | Tenant-specific instructions |
 | `persona` | `VARCHAR(255)` | NOT NULL, DEFAULT `'Helpful, concise, accurate'` | Tone/persona summary |
 | `llm_provider` | `VARCHAR(50)` | NOT NULL, DEFAULT `'groq'` | Provider key |
-| `llm_model` | `VARCHAR(100)` | NOT NULL, DEFAULT `'llama-3.3-70b-versatile'` | Model identifier |
+| `llm_model` | `VARCHAR(100)` | NOT NULL, DEFAULT `'openai/gpt-oss-120b'` | Model identifier |
 | `temperature` | `FLOAT` | NOT NULL, DEFAULT `0.2` | Range `0.0..1.0` |
 | `max_tokens` | `INTEGER` | NOT NULL, DEFAULT `1024` | |
 | `confidence_threshold` | `FLOAT` | NOT NULL, DEFAULT `0.65` | Below triggers verification retry / escalation |

@@ -26,6 +26,7 @@ def get_llm_factory() -> LLMFactory:
         return GroqLLMProvider(
             api_key=settings.require_groq_key(),
             default_model=settings.llm_default_model,
+            ca_bundle=settings.llm_ca_bundle,
         )
 
     return build

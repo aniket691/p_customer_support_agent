@@ -43,7 +43,10 @@ class Settings(BaseSettings):
     # AI Providers
     llm_provider: str = Field(default="groq")
     groq_api_key: SecretStr = Field(default=SecretStr(""))
-    llm_default_model: str = Field(default="llama-3.3-70b-versatile")
+    llm_default_model: str = Field(default="openai/gpt-oss-120b")
+    # Optional PEM bundle for environments with TLS inspection (e.g. a
+    # corporate antivirus/proxy root). Verification is never disabled.
+    llm_ca_bundle: str | None = Field(default=None)
 
     embedding_provider: str = Field(default="local")
     embedding_api_key: SecretStr = Field(default=SecretStr(""))

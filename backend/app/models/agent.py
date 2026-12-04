@@ -31,7 +31,7 @@ class AgentConfig(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     )
     llm_provider: Mapped[str] = mapped_column(String(50), nullable=False, default="groq")
     llm_model: Mapped[str] = mapped_column(
-        String(100), nullable=False, default="llama-3.3-70b-versatile"
+        String(100), nullable=False, default="openai/gpt-oss-120b"
     )
     temperature: Mapped[float] = mapped_column(Float, nullable=False, default=0.2)
     max_tokens: Mapped[int] = mapped_column(Integer, nullable=False, default=1024)

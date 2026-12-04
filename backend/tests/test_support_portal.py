@@ -228,6 +228,41 @@ async def test_ticket_flow_and_customer_isolation(client: AsyncClient, app) -> N
 
 
 @pytest.mark.asyncio
+async def test_new_ticket_with_initial_message_runs_agent(client: AsyncClient, app) -> None:
+    """A ticket opened with a question must get an AI reply immediately."""
+    app.dependency_overrides[get_llm_factory] = lambda: lambda: StubLLM()
+
+    staff = await _register_staff(
+        client, email="staff-first-turn@acme.io", org_name="First Turn Org"
+    )
+    slug = staff["organization"]["slug"]
+    customer = await _register_customer(client, slug=slug, email="first-turn@example.com")
+
+    created = await client.post(
+        f"/api/v1/support/{slug}/conversations",
+        headers=_bearer(customer["access_token"]),
+        json={
+            "subject": "Where is my order?",
+            "initial_message": "Where is my order?",
+        },
+    )
+    assert created.status_code == 201, created.text
+    ticket = created.json()
+    # The agent ran during creation, so the returned ticket already moved past
+    # the untouched "open" state instead of waiting for a second message.
+    assert ticket["status"] != "open"
+
+    detail = await client.get(
+        f"/api/v1/support/{slug}/conversations/{ticket['id']}",
+        headers=_bearer(customer["access_token"]),
+    )
+    assert detail.status_code == 200, detail.text
+    messages = detail.json()["messages"]
+    assert [m["sender_type"] for m in messages] == ["customer", "ai"]
+    assert messages[-1]["content"].strip()
+
+
+@pytest.mark.asyncio
 async def test_same_org_customers_cannot_read_each_others_tickets(
     client: AsyncClient,
 ) -> None:

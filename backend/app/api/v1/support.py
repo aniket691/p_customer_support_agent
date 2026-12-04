@@ -11,6 +11,7 @@ stays silent so a human can take over without the bot talking over them.
 
 from __future__ import annotations
 
+import logging
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Path, Query, Request, status
@@ -22,13 +23,16 @@ from app.core.config import Settings, get_settings
 from app.core.dependencies import CustomerContext, get_customer_context
 from app.core.exceptions import AppError
 from app.db.session import get_db_session
+from app.models.conversation import Conversation, Message
 from app.repositories.organization_repository import OrganizationRepository
 from app.schemas.message import (
+    AgentTurnOut,
     ConversationTurnOut,
     EscalateResponse,
     FeedbackOut,
     FeedbackResponse,
     MessageIn,
+    MessageOut,
     PortalConversationDetailEnvelope,
     PortalConversationListOut,
     PortalConversationOut,
@@ -50,6 +54,8 @@ from app.services.knowledge_service import KnowledgeService
 
 router = APIRouter(prefix="/support/{org_slug}", tags=["support"])
 
+logger = logging.getLogger(__name__)
+
 _AI_PAUSED_STATUSES = {"escalated"}
 
 
@@ -70,6 +76,46 @@ async def _active_org(db: AsyncSession, org_slug: str):
             status_code=404,
         )
     return organization
+
+
+async def _run_agent_reply(
+    *,
+    service: ConversationService,
+    conversation: Conversation,
+    customer_message: Message,
+    organization_id: UUID,
+    db: AsyncSession,
+    settings: Settings,
+    llm_factory: LLMFactory,
+) -> tuple[MessageOut, AgentTurnOut]:
+    """Run one agent turn with tenant-scoped knowledge retrieval."""
+
+    async def retrieve(query: str) -> list[dict]:
+        knowledge = KnowledgeService(
+            db,
+            get_embedding_provider(settings),
+            chunk_size=settings.chunk_size_chars,
+            chunk_overlap=settings.chunk_overlap_chars,
+        )
+        return await knowledge.search(
+            organization_id=organization_id,
+            query=query,
+            top_k=settings.rag_top_k,
+            candidate_k=settings.rag_candidate_k,
+            min_score=settings.rag_min_score,
+        )
+
+    agent = AgentTurnService(
+        llm_factory(),
+        llm_model=settings.llm_default_model,
+        system_prompt=None,
+        retriever=retrieve,
+    )
+    return await service.run_agent_turn(
+        conversation=conversation,
+        customer_message=customer_message,
+        agent=agent,
+    )
 
 
 @router.get("", response_model=SupportOrgOut)
@@ -170,16 +216,63 @@ async def create_ticket(
     body: StartConversationRequest,
     ctx: CustomerContext = Depends(get_customer_context),
     db: AsyncSession = Depends(get_db_session),
+    settings: Settings = Depends(get_settings),
+    llm_factory: LLMFactory = Depends(get_llm_factory),
 ) -> PortalConversationOut:
-    """Open a new support ticket."""
-    conversation = await ConversationService(db).create_conversation(
+    """Open a new support ticket and answer its opening message."""
+    service = ConversationService(db)
+    ticket = await service.create_conversation(
         organization_id=ctx.organization.id,
         customer_id=ctx.customer.id,
         subject=body.subject,
         initial_message=body.initial_message,
     )
+    # Commit the ticket and opening message before the LLM call so a provider
+    # failure never loses the customer's text.
     await db.commit()
-    return conversation
+
+    if not (body.initial_message and body.initial_message.strip()):
+        return ticket
+
+    conversation = await service.get_conversation(
+        conversation_id=UUID(ticket.id),
+        organization_id=ctx.organization.id,
+        customer_id=ctx.customer.id,
+    )
+    messages = await service.list_message_models(
+        conversation_id=UUID(ticket.id),
+        organization_id=ctx.organization.id,
+    )
+    opening_message = next(
+        (m for m in reversed(messages) if m.sender_type == "customer"), None
+    )
+    if conversation is None or opening_message is None:
+        return ticket
+
+    try:
+        await _run_agent_reply(
+            service=service,
+            conversation=conversation,
+            customer_message=opening_message,
+            organization_id=ctx.organization.id,
+            db=db,
+            settings=settings,
+            llm_factory=llm_factory,
+        )
+        await db.commit()
+    except (RuntimeError, ValueError) as exc:
+        # The ticket is already saved, so keep it usable and let the customer
+        # retry rather than failing ticket creation.
+        await db.rollback()
+        logger.warning("Agent turn failed for new ticket %s: %s", ticket.id, exc)
+        return ticket
+
+    detail = await service.get_conversation_detail(
+        conversation_id=UUID(ticket.id),
+        organization_id=ctx.organization.id,
+        customer_id=ctx.customer.id,
+    )
+    return detail.conversation if detail is not None else ticket
 
 
 @router.get("/conversations/{conv_id}", response_model=PortalConversationDetailEnvelope)
@@ -250,32 +343,15 @@ async def send_customer_message(
         conversation.status = "open"
         await db.flush()
 
-    async def retrieve(query: str) -> list[dict]:
-        knowledge = KnowledgeService(
-            db,
-            get_embedding_provider(settings),
-            chunk_size=settings.chunk_size_chars,
-            chunk_overlap=settings.chunk_overlap_chars,
-        )
-        return await knowledge.search(
-            organization_id=ctx.organization.id,
-            query=query,
-            top_k=settings.rag_top_k,
-            candidate_k=settings.rag_candidate_k,
-            min_score=settings.rag_min_score,
-        )
-
     try:
-        agent = AgentTurnService(
-            llm_factory(),
-            llm_model=settings.llm_default_model,
-            system_prompt=None,
-            retriever=retrieve,
-        )
-        ai_message, agent_run = await service.run_agent_turn(
+        ai_message, agent_run = await _run_agent_reply(
+            service=service,
             conversation=conversation,
             customer_message=customer_message,
-            agent=agent,
+            organization_id=ctx.organization.id,
+            db=db,
+            settings=settings,
+            llm_factory=llm_factory,
         )
         await db.commit()
     except (RuntimeError, ValueError) as exc:

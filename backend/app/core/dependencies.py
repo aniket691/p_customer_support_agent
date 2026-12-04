@@ -9,10 +9,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings, get_settings
 from app.core.exceptions import AppError
-from app.core.security import decode_access_token
+from app.core.security import decode_access_token, decode_customer_token
 from app.db.session import get_db_session
+from app.models.conversation import Customer
 from app.models.organization import Organization, OrgMembership, OrgRole
 from app.models.user import User
+from app.repositories.customer_repository import CustomerRepository
 from app.repositories.organization_repository import OrganizationRepository
 from app.repositories.session_repository import SessionRepository
 from app.repositories.user_repository import UserRepository
@@ -33,6 +35,12 @@ class OrgContext:
     organization: Organization
     membership: OrgMembership
     role: OrgRole
+
+
+@dataclass(frozen=True)
+class CustomerContext:
+    customer: Customer
+    organization: Organization
 
 
 async def get_current_user(
@@ -153,3 +161,53 @@ async def get_org_context_by_slug(
         membership=membership,
         role=OrgRole(membership.role),
     )
+
+
+async def get_customer_context(
+    org_slug: str = Path(...),
+    credentials: HTTPAuthorizationCredentials | None = Depends(_bearer_scheme),
+    db: AsyncSession = Depends(get_db_session),
+    settings: Settings = Depends(get_settings),
+) -> CustomerContext:
+    """Resolve a consumer portal session scoped to one organization slug.
+
+    The JWT must be a customer token (``type=customer``) whose ``org_id`` claim
+    matches the organization in the path. Staff access tokens are rejected.
+    """
+    if credentials is None or credentials.scheme.lower() != "bearer":
+        raise AppError(
+            code="CUSTOMER_AUTH_REQUIRED",
+            message="Sign in to the support portal to continue.",
+            status_code=401,
+        )
+
+    payload = decode_customer_token(credentials.credentials, settings)
+    try:
+        customer_id = UUID(payload["sub"])
+        token_org_id = UUID(payload["org_id"])
+    except (KeyError, ValueError) as exc:
+        raise AppError(
+            code="INVALID_CUSTOMER_TOKEN",
+            message="Malformed customer session token.",
+            status_code=401,
+        ) from exc
+
+    organization = await OrganizationRepository(db).get_by_slug(org_slug)
+    if organization is None or organization.id != token_org_id:
+        raise AppError(
+            code="INVALID_CUSTOMER_TOKEN",
+            message="This session is not valid for this support portal.",
+            status_code=401,
+        )
+
+    customer = await CustomerRepository(db).get_by_id(
+        organization_id=organization.id, customer_id=customer_id
+    )
+    if customer is None or not customer.is_active:
+        raise AppError(
+            code="CUSTOMER_INACTIVE",
+            message="This customer account is inactive.",
+            status_code=401,
+        )
+
+    return CustomerContext(customer=customer, organization=organization)

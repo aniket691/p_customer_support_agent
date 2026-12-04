@@ -61,6 +61,9 @@ export function AppLayout({ children }: AppLayoutProps) {
                     <Link to="/chat" className="hover:text-white">
                       Support chat
                     </Link>
+                    <Link to="/inbox" className="hover:text-white">
+                      Inbox
+                    </Link>
                     <Link to="/knowledge" className="hover:text-white">
                       Knowledge
                     </Link>

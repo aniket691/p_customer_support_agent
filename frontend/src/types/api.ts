@@ -145,6 +145,7 @@ export interface PortalConversationOut {
   id: string;
   organization_id: string;
   customer_id: string;
+  ticket_ref: string;
   subject: string | null;
   channel: string;
   status: string;
@@ -182,7 +183,65 @@ export interface AgentTurnOut {
 export interface ConversationTurnOut {
   customer_message: MessageOut;
   ai_message: MessageOut | null;
-  agent_run: AgentTurnOut;
+  agent_run: AgentTurnOut | null;
+  ai_paused: boolean;
+}
+
+export interface SupportOrgOut {
+  name: string;
+  slug: string;
+}
+
+export interface CustomerOut {
+  id: string;
+  organization_id: string;
+  email: string;
+  name: string;
+}
+
+export interface CustomerMeOut extends CustomerOut {
+  organization_slug: string;
+}
+
+export interface CustomerAuthResponse {
+  access_token: string;
+  token_type: string;
+  expires_in: number;
+  customer: CustomerOut;
+}
+
+export interface AdminConversationOut extends PortalConversationOut {
+  customer_name: string | null;
+  customer_email: string | null;
+  assigned_user_id: string | null;
+  last_message_preview: string | null;
+}
+
+export interface AdminConversationListOut {
+  items: AdminConversationOut[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+export interface AdminConversationDetailEnvelope {
+  conversation: AdminConversationOut;
+  messages: MessageOut[];
+}
+
+export interface ConversationUpdateRequest {
+  status?: string | null;
+  priority?: string | null;
+  assigned_user_id?: string | null;
+}
+
+export interface FeedbackResponse {
+  id: string;
+  conversation_id: string;
+  rating: number;
+  resolved_issue: boolean;
+  comment: string | null;
+  created_at: string;
 }
 
 export interface KnowledgeDocumentOut {

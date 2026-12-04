@@ -8,6 +8,7 @@ from app.api.v1.conversations import portal_router as portal_conversations_route
 from app.api.v1.health import router as health_router
 from app.api.v1.knowledge import router as knowledge_router
 from app.api.v1.organizations import router as organizations_router
+from app.api.v1.support import router as support_router
 
 api_v1_router = APIRouter()
 api_v1_router.include_router(health_router)
@@ -18,4 +19,5 @@ api_v1_router.include_router(admin_conversations_router)
 api_v1_router.include_router(knowledge_router)
 api_v1_router.include_router(tools.router)
 api_v1_router.include_router(approvals_router, prefix="/organizations", tags=["approvals"])
+api_v1_router.include_router(support_router)
 # api_v1_router.include_router(admin_router, prefix="/admin", tags=["admin"])

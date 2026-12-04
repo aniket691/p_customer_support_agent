@@ -86,6 +86,10 @@ class Customer(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     external_id: Mapped[str | None] = mapped_column(String(120), nullable=True)
     email: Mapped[str | None] = mapped_column(String(255), nullable=True)
     name: Mapped[str] = mapped_column(String(120), nullable=False, default="Guest")
+    password_hash: Mapped[str | None] = mapped_column(
+        Text, nullable=True
+    )  # Argon2id hash for consumer portal login; null for guest/imported customers
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     metadata_: Mapped[dict[str, Any]] = mapped_column(
         "metadata", JSONType, nullable=False, default=dict
     )

@@ -25,6 +25,9 @@ from app.models.conversation import (
 from app.models.escalation import Escalation
 from app.models.user import User
 from app.schemas.message import (
+    AdminConversationDetailEnvelope,
+    AdminConversationListOut,
+    AdminConversationOut,
     AgentTurnOut,
     EscalateResponse,
     FeedbackResponse,
@@ -258,6 +261,100 @@ class ConversationService:
             )
         )
         return result.scalar_one_or_none()
+
+    async def list_admin_conversations(
+        self,
+        *,
+        organization_id: UUID,
+        status: str | None = None,
+        assigned_user_id: UUID | None = None,
+        limit: int = 20,
+        offset: int = 0,
+    ) -> AdminConversationListOut:
+        """Inbox listing with customer identity, assignment, and a short preview."""
+        filters = [Conversation.organization_id == organization_id]
+        if status:
+            filters.append(Conversation.status == status)
+        if assigned_user_id is not None:
+            filters.append(Conversation.assigned_user_id == assigned_user_id)
+
+        total = (
+            await self.db.execute(select(func.count()).select_from(Conversation).where(*filters))
+        ).scalar() or 0
+
+        result = await self.db.execute(
+            select(Conversation, Customer)
+            .join(Customer, Customer.id == Conversation.customer_id)
+            .where(*filters)
+            .order_by(Conversation.updated_at.desc())
+            .limit(limit)
+            .offset(offset)
+        )
+        pairs = result.all()
+        last_messages = await self._last_messages(
+            organization_id, [conversation.id for conversation, _ in pairs]
+        )
+        return AdminConversationListOut(
+            items=[
+                self._admin_conversation_out(
+                    conversation,
+                    customer,
+                    last_messages.get(conversation.id),
+                )
+                for conversation, customer in pairs
+            ],
+            total=int(total),
+            limit=limit,
+            offset=offset,
+        )
+
+    async def get_admin_conversation_detail(
+        self,
+        *,
+        conversation_id: UUID,
+        organization_id: UUID,
+    ) -> AdminConversationDetailEnvelope | None:
+        result = await self.db.execute(
+            select(Conversation, Customer)
+            .join(Customer, Customer.id == Conversation.customer_id)
+            .options(selectinload(Conversation.messages))
+            .where(
+                Conversation.id == conversation_id,
+                Conversation.organization_id == organization_id,
+            )
+        )
+        row = result.one_or_none()
+        if row is None:
+            return None
+        conversation, customer = row
+        messages = sorted(conversation.messages, key=lambda m: m.created_at)
+        last_message = messages[-1] if messages else None
+        return AdminConversationDetailEnvelope(
+            conversation=self._admin_conversation_out(conversation, customer, last_message),
+            messages=[self.message_to_out(m) for m in messages],
+        )
+
+    async def update_conversation(
+        self,
+        *,
+        conversation: Conversation,
+        status: str | None = None,
+        priority: str | None = None,
+        assigned_user_id: UUID | None = None,
+        update_assignee: bool = False,
+    ) -> Conversation:
+        """Apply staff-side ticket changes and keep resolution timestamps in sync."""
+        if status is not None:
+            conversation.status = status
+            conversation.resolved_at = (
+                datetime.now(UTC) if status in ("resolved", "closed") else None
+            )
+        if priority is not None:
+            conversation.priority = priority
+        if update_assignee:
+            conversation.assigned_user_id = assigned_user_id
+        await self.db.flush()
+        return conversation
 
     # ------------------------------------------------------------------
     # Messages and agent turns
@@ -524,6 +621,55 @@ class ConversationService:
         )
         return {row[0]: row[1] for row in result.all()}
 
+    async def _last_messages(
+        self,
+        organization_id: UUID,
+        conversation_ids: list[UUID],
+    ) -> dict[UUID, Message]:
+        """Return the newest message per conversation for inbox previews."""
+        if not conversation_ids:
+            return {}
+        result = await self.db.execute(
+            select(Message)
+            .where(
+                Message.organization_id == organization_id,
+                Message.conversation_id.in_(conversation_ids),
+            )
+            .order_by(Message.created_at.desc())
+        )
+        latest: dict[UUID, Message] = {}
+        for message in result.scalars().all():
+            latest.setdefault(message.conversation_id, message)
+        return latest
+
+    @staticmethod
+    def _admin_conversation_out(
+        conversation: Conversation,
+        customer: Customer | None,
+        last_message: Message | None,
+    ) -> AdminConversationOut:
+        base = ConversationService._conversation_out(
+            conversation,
+            last_message.created_at if last_message is not None else None,
+        )
+        preview = None
+        if last_message is not None:
+            preview = " ".join(last_message.content.split())[:140]
+        return AdminConversationOut(
+            **base.model_dump(),
+            customer_name=customer.name if customer is not None else None,
+            customer_email=customer.email if customer is not None else None,
+            assigned_user_id=(
+                str(conversation.assigned_user_id) if conversation.assigned_user_id else None
+            ),
+            last_message_preview=preview,
+        )
+
+    @staticmethod
+    def ticket_ref(conversation_id: UUID) -> str:
+        """Human-readable ticket reference derived from the conversation id."""
+        return f"TCK-{str(conversation_id).replace('-', '')[:8].upper()}"
+
     @staticmethod
     def _conversation_out(
         conversation: Conversation,
@@ -533,6 +679,7 @@ class ConversationService:
             id=str(conversation.id),
             organization_id=str(conversation.organization_id),
             customer_id=str(conversation.customer_id),
+            ticket_ref=ConversationService.ticket_ref(conversation.id),
             subject=conversation.subject,
             channel=conversation.channel,
             status=conversation.status,

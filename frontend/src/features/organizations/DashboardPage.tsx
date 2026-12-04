@@ -44,6 +44,34 @@ export function DashboardPage() {
             </Link>
           </Card>
 
+          <Card title="Support Inbox">
+            <p className="mb-4 text-sm text-slate-300">
+              Work every customer ticket in one place, filter by status, reply as a human, and
+              resolve or assign ownership.
+            </p>
+            <Link
+              to="/inbox"
+              className="text-sm font-medium text-indigo-400 hover:text-indigo-300"
+            >
+              Open support inbox →
+            </Link>
+          </Card>
+
+          <Card title="Customer Portal">
+            <p className="mb-4 text-sm text-slate-300">
+              Share this public link. Customers sign in, open tickets, chat with the AI, and ask
+              for a human when they need one.
+            </p>
+            <a
+              href={`/support/${activeOrg.organization_slug}`}
+              target="_blank"
+              rel="noreferrer"
+              className="text-sm font-medium text-indigo-400 hover:text-indigo-300"
+            >
+              Open customer portal ↗
+            </a>
+          </Card>
+
           <Card title="Knowledge Base">
             <p className="mb-4 text-sm text-slate-300">
               Add policies and FAQs. The agent retrieves tenant-scoped chunks and cites

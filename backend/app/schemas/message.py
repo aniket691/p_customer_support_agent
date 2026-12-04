@@ -6,7 +6,7 @@ Follows API_DESIGN.md contracts and Pydantic v2 patterns.
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -237,6 +237,7 @@ class PortalConversationOut(BaseModel):
     id: str
     organization_id: str
     customer_id: str
+    ticket_ref: str
     subject: str | None
     channel: str
     status: str  # open, ai_handling, waiting_approval, escalated, resolved, closed
@@ -289,7 +290,8 @@ class ConversationTurnOut(BaseModel):
 
     customer_message: MessageOut
     ai_message: MessageOut | None = None
-    agent_run: AgentTurnOut
+    agent_run: AgentTurnOut | None = None
+    ai_paused: bool = False
 
 
 class PortalEscalateRequest(BaseModel):
@@ -304,6 +306,34 @@ class AdminConversationOut(PortalConversationOut):
 
     customer_name: str | None = None
     customer_email: str | None = None
+    assigned_user_id: str | None = None
+    last_message_preview: str | None = None
+
+
+class AdminConversationListOut(BaseModel):
+    """Paginated inbox view across every customer in an organization."""
+
+    items: list[AdminConversationOut]
+    total: int
+    limit: int
+    offset: int
+
+
+class AdminConversationDetailEnvelope(BaseModel):
+    """Admin conversation summary plus full message history."""
+
+    conversation: AdminConversationOut
+    messages: list[MessageOut]
+
+
+class ConversationUpdate(BaseModel):
+    """Staff-side ticket updates: status, priority, and assignment."""
+
+    status: (
+        Literal["open", "ai_handling", "waiting_approval", "escalated", "resolved", "closed"] | None
+    ) = None
+    priority: Literal["low", "normal", "high", "urgent"] | None = None
+    assigned_user_id: UUID | None = None
 
 
 class HealthResponse(BaseModel):

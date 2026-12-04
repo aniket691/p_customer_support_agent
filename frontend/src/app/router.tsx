@@ -1,4 +1,4 @@
-import { Route, Routes } from "react-router-dom";
+import { Outlet, Route, Routes } from "react-router-dom";
 import { AppLayout } from "../components/layout/AppLayout";
 import { ProtectedRoute } from "../components/layout/ProtectedRoute";
 import { Card } from "../components/ui/Card";
@@ -6,11 +6,16 @@ import { StatusBadge } from "../components/ui/StatusBadge";
 import { LoginPage } from "../features/auth/LoginPage";
 import { RegisterPage } from "../features/auth/RegisterPage";
 import { ChatPage } from "../features/conversations/ChatPage";
+import { InboxPage } from "../features/inbox/InboxPage";
+import { InboxTicketPage } from "../features/inbox/InboxTicketPage";
 import { KnowledgeBasePage } from "../features/knowledge/KnowledgeBasePage";
 import { CreateOrganizationPage } from "../features/organizations/CreateOrganizationPage";
 import { DashboardPage } from "../features/organizations/DashboardPage";
 import { OrganizationMembersPage } from "../features/organizations/OrganizationMembersPage";
 import { OrganizationSettingsPage } from "../features/organizations/OrganizationSettingsPage";
+import { SupportHomePage } from "../features/support/SupportHomePage";
+import { SupportPortalLayout } from "../features/support/SupportPortalLayout";
+import { SupportTicketPage } from "../features/support/SupportTicketPage";
 import { ToolsPage } from "../features/tools/ToolsPage";
 import { useHealthQuery } from "../hooks/useHealthQuery";
 
@@ -62,23 +67,38 @@ function HomePage() {
   );
 }
 
-export function AppRouter() {
+function StaffLayout() {
   return (
     <AppLayout>
-      <Routes>
+      <Outlet />
+    </AppLayout>
+  );
+}
+
+export function AppRouter() {
+  return (
+    <Routes>
+      <Route element={<StaffLayout />}>
         <Route path="/" element={<HomePage />} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={<RegisterPage />} />
         <Route element={<ProtectedRoute />}>
           <Route path="/dashboard" element={<DashboardPage />} />
           <Route path="/chat" element={<ChatPage />} />
+          <Route path="/inbox" element={<InboxPage />} />
+          <Route path="/inbox/:conversationId" element={<InboxTicketPage />} />
           <Route path="/knowledge" element={<KnowledgeBasePage />} />
           <Route path="/tools" element={<ToolsPage />} />
           <Route path="/organizations/new" element={<CreateOrganizationPage />} />
           <Route path="/organizations/:orgId/settings" element={<OrganizationSettingsPage />} />
           <Route path="/organizations/:orgId/members" element={<OrganizationMembersPage />} />
         </Route>
-      </Routes>
-    </AppLayout>
+      </Route>
+
+      <Route path="/support/:orgSlug" element={<SupportPortalLayout />}>
+        <Route index element={<SupportHomePage />} />
+        <Route path="tickets/:ticketId" element={<SupportTicketPage />} />
+      </Route>
+    </Routes>
   );
 }

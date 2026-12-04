@@ -25,8 +25,13 @@ from app.core.dependencies import (
 )
 from app.core.exceptions import AppError
 from app.db.session import get_db_session
+from app.models.audit_log import ActorType
+from app.repositories.organization_repository import OrganizationRepository
 from app.schemas.message import (
+    AdminConversationDetailEnvelope,
+    AdminConversationListOut,
     ConversationTurnOut,
+    ConversationUpdate,
     EscalateResponse,
     FeedbackOut,
     FeedbackResponse,
@@ -39,6 +44,7 @@ from app.schemas.message import (
     StartConversationRequest,
 )
 from app.services.agent_turn_service import AgentTurnService
+from app.services.audit_service import AuditService
 from app.services.conversation_service import ConversationService
 from app.services.knowledge_service import KnowledgeService
 
@@ -285,19 +291,99 @@ async def submit_feedback(
 # ---------------------------------------------------------------------------
 
 
-@admin_router.get("", response_model=PortalConversationListOut)
+@admin_router.get("", response_model=AdminConversationListOut)
 async def admin_list_conversations(
+    status_filter: str | None = Query(default=None, alias="status"),
+    assigned_to_me: bool = Query(default=False),
     limit: int = Query(default=20, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
     ctx: OrgContext = Depends(require_org_membership(OrgRole.VIEWER)),
     db: AsyncSession = Depends(get_db_session),
-) -> PortalConversationListOut:
-    """List every conversation in an organization (admin view)."""
-    return await ConversationService(db).list_org_conversations(
+) -> AdminConversationListOut:
+    """List every ticket in an organization (staff inbox)."""
+    return await ConversationService(db).list_admin_conversations(
         organization_id=ctx.organization.id,
+        status=status_filter,
+        assigned_user_id=ctx.user.id if assigned_to_me else None,
         limit=limit,
         offset=offset,
     )
+
+
+@admin_router.get("/{conv_id}", response_model=AdminConversationDetailEnvelope)
+async def admin_get_conversation(
+    conv_id: UUID,
+    ctx: OrgContext = Depends(require_org_membership(OrgRole.VIEWER)),
+    db: AsyncSession = Depends(get_db_session),
+) -> AdminConversationDetailEnvelope:
+    """Return one ticket with customer identity and full history."""
+    detail = await ConversationService(db).get_admin_conversation_detail(
+        conversation_id=conv_id,
+        organization_id=ctx.organization.id,
+    )
+    if detail is None:
+        raise _not_found()
+    return detail
+
+
+@admin_router.patch("/{conv_id}", response_model=AdminConversationDetailEnvelope)
+async def admin_update_conversation(
+    conv_id: UUID,
+    body: ConversationUpdate,
+    ctx: OrgContext = Depends(require_org_membership(OrgRole.AGENT)),
+    db: AsyncSession = Depends(get_db_session),
+) -> AdminConversationDetailEnvelope:
+    """Resolve, reopen, prioritize, or assign a ticket."""
+    service = ConversationService(db)
+    conversation = await service.get_org_conversation(
+        conversation_id=conv_id,
+        organization_id=ctx.organization.id,
+    )
+    if conversation is None:
+        raise _not_found()
+
+    update_assignee = "assigned_user_id" in body.model_fields_set
+    if body.assigned_user_id is not None:
+        membership = await OrganizationRepository(db).get_membership(
+            organization_id=ctx.organization.id,
+            user_id=body.assigned_user_id,
+        )
+        if membership is None:
+            raise AppError(
+                code="INVALID_ASSIGNEE",
+                message="The assignee is not a member of this organization.",
+                status_code=422,
+            )
+
+    await service.update_conversation(
+        conversation=conversation,
+        status=body.status,
+        priority=body.priority,
+        assigned_user_id=body.assigned_user_id,
+        update_assignee=update_assignee,
+    )
+    await AuditService(db).record(
+        organization_id=ctx.organization.id,
+        actor_type=ActorType.USER,
+        actor_id=ctx.user.id,
+        action="conversation.updated",
+        resource_type="conversation",
+        resource_id=conversation.id,
+        details={
+            "status": body.status,
+            "priority": body.priority,
+            "assigned_user_id": (str(body.assigned_user_id) if body.assigned_user_id else None),
+        },
+    )
+    await db.commit()
+
+    detail = await service.get_admin_conversation_detail(
+        conversation_id=conv_id,
+        organization_id=ctx.organization.id,
+    )
+    if detail is None:
+        raise _not_found()
+    return detail
 
 
 @admin_router.get("/{conv_id}/messages", response_model=list[MessageOut])
@@ -350,6 +436,22 @@ async def admin_send_human_reply(
         sender_type="human_agent",
         content=body.content,
         sender_id=ctx.user.id,
+    )
+    # A human reply takes the ticket over: the AI stays silent until it is
+    # explicitly reopened for automation.
+    conversation.status = "escalated"
+    conversation.resolved_at = None
+    if conversation.assigned_user_id is None:
+        conversation.assigned_user_id = ctx.user.id
+    await db.flush()
+    await AuditService(db).record(
+        organization_id=ctx.organization.id,
+        actor_type=ActorType.USER,
+        actor_id=ctx.user.id,
+        action="conversation.human_reply",
+        resource_type="conversation",
+        resource_id=conversation.id,
+        details={"message_id": message.id},
     )
     await db.commit()
     return message

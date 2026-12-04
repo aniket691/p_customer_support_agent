@@ -69,6 +69,19 @@ export function DashboardPage() {
             </Link>
           </Card>
 
+          <Card title="Tools & Approvals">
+            <p className="mb-4 text-sm text-slate-300">
+              Register schema-validated tools, test them safely, and approve high-risk actions
+              before the agent executes them.
+            </p>
+            <Link
+              to="/tools"
+              className="text-sm font-medium text-indigo-400 hover:text-indigo-300"
+            >
+              Manage tools →
+            </Link>
+          </Card>
+
           <Card title="Team & RBAC">
             <p className="mb-4 text-sm text-slate-300">
               Invite team members and manage owner, admin, agent, and viewer permissions.

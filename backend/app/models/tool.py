@@ -11,7 +11,7 @@ SSRF rules, and human approval gates.
 
 from uuid import UUID
 
-from sqlalchemy import Boolean, ForeignKey, Integer, String, Text, Uuid
+from sqlalchemy import Boolean, ForeignKey, Index, Integer, String, Text, UniqueConstraint, Uuid
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base, JSONType, TimestampMixin, UUIDPrimaryKeyMixin
@@ -28,17 +28,18 @@ class Tool(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     """
 
     __tablename__ = "tools"
+    __table_args__ = (
+        UniqueConstraint("organization_id", "slug", name="uq_tools_org_slug"),
+        Index("ix_tools_organization_id", "organization_id"),
+    )
 
     organization_id: Mapped[UUID] = mapped_column(
         Uuid(as_uuid=True),
         ForeignKey("organizations.id", ondelete="CASCADE"),
         nullable=False,
-        index=True,
     )
     name: Mapped[str] = mapped_column(String(100), nullable=False)
-    slug: Mapped[str] = mapped_column(
-        String(80), unique=True, index=True, nullable=False
-    )  # Function identifier exposed to planner
+    slug: Mapped[str] = mapped_column(String(80), nullable=False)  # Function identifier
     description: Mapped[str] = mapped_column(Text, nullable=False)
     tool_type: Mapped[str] = mapped_column(String(20), nullable=False)  # webhook, http_api, builtin
     endpoint_url: Mapped[str | None] = mapped_column(
@@ -54,6 +55,9 @@ class Tool(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     output_schema: Mapped[str | None] = mapped_column(
         String(500), nullable=True
     )  # Optional expected response schema
+    auth_config_encrypted: Mapped[str | None] = mapped_column(
+        Text, nullable=True
+    )  # Fernet-encrypted outbound headers; never returned by the API
     required_permission: Mapped[str] = mapped_column(
         String(80),
         nullable=False,

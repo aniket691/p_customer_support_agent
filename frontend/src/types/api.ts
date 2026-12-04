@@ -215,3 +215,73 @@ export interface KnowledgeSearchResultOut extends CitationOut {
 export interface KnowledgeSearchOut {
   results: KnowledgeSearchResultOut[];
 }
+
+export interface ToolOut {
+  id: string;
+  organization_id: string;
+  name: string;
+  slug: string;
+  description: string;
+  tool_type: string;
+  endpoint_url: string | null;
+  http_method: string | null;
+  input_schema: Record<string, unknown>;
+  output_schema: string | null;
+  required_permission: string;
+  risk_level: string;
+  requires_approval: boolean;
+  timeout_ms: number;
+  is_enabled: boolean;
+  has_auth_config: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ToolCreateRequest {
+  name: string;
+  slug: string;
+  description: string;
+  tool_type: string;
+  endpoint_url?: string | null;
+  http_method?: string | null;
+  input_schema: Record<string, unknown>;
+  auth_config?: { headers: Record<string, string> } | null;
+  risk_level: string;
+  requires_approval: boolean;
+  timeout_ms: number;
+}
+
+export interface ToolUpdateRequest {
+  name?: string;
+  description?: string;
+  endpoint_url?: string;
+  http_method?: string;
+  input_schema?: Record<string, unknown>;
+  auth_config?: { headers: Record<string, string> } | null;
+  risk_level?: string;
+  requires_approval?: boolean;
+  timeout_ms?: number;
+  is_enabled?: boolean;
+}
+
+export interface ToolTestResult {
+  success: boolean;
+  status: string;
+  output_payload: unknown;
+  duration_ms: number;
+  error: string | null;
+  requires_approval: boolean;
+  approval_id: string | null;
+}
+
+export interface ApprovalRequestOut {
+  approval_id: string;
+  status: string;
+  tool_slug: string;
+  risk_level: string;
+  payload_preview: Record<string, unknown>;
+  created_at: string;
+  reviewed_by: string | null;
+  review_note: string | null;
+  reviewed_at: string | null;
+}

@@ -64,6 +64,9 @@ export function AppLayout({ children }: AppLayoutProps) {
                     <Link to="/knowledge" className="hover:text-white">
                       Knowledge
                     </Link>
+                    <Link to="/tools" className="hover:text-white">
+                      Tools
+                    </Link>
                     <Link
                       to={`/organizations/${activeOrg.organization_id}/members`}
                       className="hover:text-white"

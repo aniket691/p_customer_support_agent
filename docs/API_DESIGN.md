@@ -103,7 +103,7 @@ All endpoints under `/organizations/{org_id}` require authenticated membership i
 | `GET` | `/organizations/{org_id}/tools/{tool_id}` | `viewer` | - | `200`: `ToolOut` |
 | `PATCH` | `/organizations/{org_id}/tools/{tool_id}` | `admin` | Partial `ToolUpdateIn` | `200`: `ToolOut` |
 | `DELETE` | `/organizations/{org_id}/tools/{tool_id}` | `admin` | - | `204 No Content` |
-| `POST` | `/organizations/{org_id}/tools/{tool_id}/test` | `admin` | `{"input_payload": {...}}` | `200`: `{"success", "status_code", "output_payload", "duration_ms", "error"?}` |
+| `POST` | `/organizations/{org_id}/tools/{tool_id}/test` | `admin` | `{"input_payload": {...}, "conversation_id"?}` | `200`: `{"success", "status", "output_payload", "duration_ms", "error"?, "requires_approval", "approval_id"?}` |
 
 ---
 
@@ -121,9 +121,10 @@ All endpoints under `/organizations/{org_id}` require authenticated membership i
 ### 7.2 Human Approvals
 | Method | Path | Min Role | Request Body / Query | Response |
 | :--- | :--- | :--- | :--- | :--- |
-| `GET` | `/organizations/{org_id}/approvals` | `viewer` | `?status=pending&limit=&offset=` | `200`: `Paginated[ApprovalRequestOut]` |
+| `GET` | `/organizations/{org_id}/approvals` | `viewer` | `?status=pending` | `200`: `list[ApprovalRequestOut]` |
 | `GET` | `/organizations/{org_id}/approvals/{approval_id}` | `viewer` | - | `200`: `ApprovalRequestOut` |
-| `POST` | `/organizations/{org_id}/approvals/{approval_id}/decision` | `agent` | `{"decision": "approved" \| "rejected", "note"?}` | `200`: `{"approval": ApprovalRequestOut, "agent_run": AgentRunSummaryOut}` |
+| `POST` | `/organizations/{org_id}/approvals/{approval_id}/approve` | `agent` | `{"note"?}` | `200`: `ApprovalRequestOut` (linked tool execution runs once) |
+| `POST` | `/organizations/{org_id}/approvals/{approval_id}/reject` | `agent` | `{"note"}` | `200`: `ApprovalRequestOut` (linked execution marked rejected) |
 
 ### 7.3 Escalations
 | Method | Path | Min Role | Request Body / Query | Response |

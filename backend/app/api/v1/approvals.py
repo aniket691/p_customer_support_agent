@@ -9,12 +9,16 @@ Scoped to `{org_id}` with proper RBAC:
 from typing import Any
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import get_settings
-from app.core.dependencies import OrgRole, get_current_user, require_org_membership
+from app.core.config import Settings, get_settings
+from app.core.dependencies import OrgContext, OrgRole, get_current_user, require_org_membership
+from app.core.exceptions import AppError
 from app.db.session import get_db_session
+from app.models.audit_log import ActorType
+from app.models.tool import Tool
+from app.models.tool_execution import ToolExecution
 from app.models.user import User
 from app.schemas.message import (
     ApprovalApprove,
@@ -25,7 +29,9 @@ from app.schemas.message import (
     EscalationOut,
 )
 from app.services.approval_service import ApprovalService
+from app.services.audit_service import AuditService
 from app.services.escalation_service import EscalationService
+from app.tools.executor import ToolExecutor
 
 router = APIRouter(prefix="/{org_id}", tags=["approvals", "escalations"])
 
@@ -37,14 +43,15 @@ router = APIRouter(prefix="/{org_id}", tags=["approvals", "escalations"])
 
 @router.get("/approvals", response_model=list[ApprovalRequestOut], status_code=status.HTTP_200_OK)
 async def list_approvals(
-    ctx: Any = Depends(require_org_membership(OrgRole.VIEWER)),
+    status_filter: str | None = Query(default=None, alias="status"),
+    ctx: OrgContext = Depends(require_org_membership(OrgRole.VIEWER)),
     db: AsyncSession = Depends(get_db_session),
 ) -> list[ApprovalRequestOut]:
     """List approval requests for the organization."""
-
-    service = ApprovalService(db)
-    approvals = await service.list_approvals(org_id=ctx.organization.id)
-    return approvals
+    return await ApprovalService(db).list_approvals(
+        organization_id=ctx.organization.id,
+        status=status_filter,
+    )
 
 
 @router.get(
@@ -52,17 +59,20 @@ async def list_approvals(
 )
 async def get_approval(
     approval_id: UUID,
-    ctx: Any = Depends(require_org_membership(OrgRole.VIEWER)),
+    ctx: OrgContext = Depends(require_org_membership(OrgRole.VIEWER)),
     db: AsyncSession = Depends(get_db_session),
 ) -> ApprovalRequestOut:
     """Get a specific approval request."""
-
-    service = ApprovalService(db)
-    approval = await service.get_approval(approval_id=approval_id)
+    approval = await ApprovalService(db).get_approval(
+        approval_id=approval_id,
+        organization_id=ctx.organization.id,
+    )
     if not approval:
-        from fastapi import HTTPException
-
-        raise HTTPException(status_code=404, detail="Approval request not found")
+        raise AppError(
+            code="APPROVAL_NOT_FOUND",
+            message="Approval request not found.",
+            status_code=404,
+        )
     return approval
 
 
@@ -74,15 +84,48 @@ async def get_approval(
 async def approve_approval(
     approval_id: UUID,
     body: ApprovalApprove,
-    ctx: Any = Depends(require_org_membership(OrgRole.AGENT)),
+    ctx: OrgContext = Depends(require_org_membership(OrgRole.AGENT)),
     db: AsyncSession = Depends(get_db_session),
-    settings: Any = Depends(get_settings),
+    settings: Settings = Depends(get_settings),
 ) -> ApprovalRequestOut:
-    """Approve an approval request (agent or above)."""
-
+    """Approve a request and run the pending tool execution once."""
     service = ApprovalService(db)
-    approval = await service.approve_approval(approval_id=approval_id, reviewer_id=ctx.user.id)
-    return approval
+    approval = await service.approve_approval(
+        approval_id=approval_id,
+        organization_id=ctx.organization.id,
+        reviewer_id=ctx.user.id,
+        note=body.note,
+    )
+    await AuditService(db).record(
+        organization_id=ctx.organization.id,
+        actor_type=ActorType.USER,
+        actor_id=ctx.user.id,
+        action="approval.approved",
+        resource_type="approval_request",
+        resource_id=approval_id,
+        details={"tool_slug": approval["tool_slug"], "risk_level": approval["risk_level"]},
+    )
+    await db.commit()
+
+    execution_id = approval.get("tool_execution_id")
+    if execution_id:
+        execution = await db.get(ToolExecution, UUID(execution_id))
+        if execution is not None:
+            tool = await db.get(Tool, execution.tool_id)
+            if tool is not None:
+                await ToolExecutor.execute_approved(
+                    execution=execution,
+                    tool=tool,
+                    db=db,
+                    settings=settings,
+                )
+                await db.commit()
+
+    refreshed = await service.get_approval(
+        approval_id=approval_id,
+        organization_id=ctx.organization.id,
+    )
+    return refreshed or approval
 
 
 @router.post(
@@ -93,16 +136,26 @@ async def approve_approval(
 async def reject_approval(
     approval_id: UUID,
     body: ApprovalReject,
-    ctx: Any = Depends(require_org_membership(OrgRole.AGENT)),
+    ctx: OrgContext = Depends(require_org_membership(OrgRole.AGENT)),
     db: AsyncSession = Depends(get_db_session),
-    settings: Any = Depends(get_settings),
 ) -> ApprovalRequestOut:
-    """Reject an approval request (agent or above)."""
-
-    service = ApprovalService(db)
-    approval = await service.reject_approval(
-        approval_id=approval_id, reviewer_id=ctx.user.id, note=body.note
+    """Reject a request and mark its tool execution rejected."""
+    approval = await ApprovalService(db).reject_approval(
+        approval_id=approval_id,
+        organization_id=ctx.organization.id,
+        reviewer_id=ctx.user.id,
+        note=body.note,
     )
+    await AuditService(db).record(
+        organization_id=ctx.organization.id,
+        actor_type=ActorType.USER,
+        actor_id=ctx.user.id,
+        action="approval.rejected",
+        resource_type="approval_request",
+        resource_id=approval_id,
+        details={"tool_slug": approval["tool_slug"], "note": body.note},
+    )
+    await db.commit()
     return approval
 
 

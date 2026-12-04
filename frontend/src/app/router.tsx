@@ -11,6 +11,7 @@ import { CreateOrganizationPage } from "../features/organizations/CreateOrganiza
 import { DashboardPage } from "../features/organizations/DashboardPage";
 import { OrganizationMembersPage } from "../features/organizations/OrganizationMembersPage";
 import { OrganizationSettingsPage } from "../features/organizations/OrganizationSettingsPage";
+import { ToolsPage } from "../features/tools/ToolsPage";
 import { useHealthQuery } from "../hooks/useHealthQuery";
 
 function HomePage() {
@@ -72,6 +73,7 @@ export function AppRouter() {
           <Route path="/dashboard" element={<DashboardPage />} />
           <Route path="/chat" element={<ChatPage />} />
           <Route path="/knowledge" element={<KnowledgeBasePage />} />
+          <Route path="/tools" element={<ToolsPage />} />
           <Route path="/organizations/new" element={<CreateOrganizationPage />} />
           <Route path="/organizations/:orgId/settings" element={<OrganizationSettingsPage />} />
           <Route path="/organizations/:orgId/members" element={<OrganizationMembersPage />} />

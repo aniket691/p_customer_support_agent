@@ -188,7 +188,7 @@ erDiagram
 | `endpoint_url` | `TEXT` | NULLABLE | Validated HTTPS URL |
 | `http_method` | `VARCHAR(10)` | NULLABLE | `GET`, `POST`, `PUT`, `PATCH`, `DELETE` |
 | `input_schema` | `JSONB` | NOT NULL | JSON Schema for strict argument validation |
-| `output_schema` | `JSONB` | NULLABLE | Optional expected response schema |
+| `output_schema` | `VARCHAR(500)` | NULLABLE | Optional expected response schema |
 | `auth_config_encrypted` | `TEXT` | NULLABLE | Fernet/AES-GCM encrypted headers/bearer secret |
 | `required_permission` | `VARCHAR(80)` | NOT NULL, DEFAULT `'tools:execute'` | Backend permission key |
 | `risk_level` | `VARCHAR(10)` | NOT NULL, DEFAULT `'low'` | `low`, `medium`, `high` |
@@ -261,8 +261,8 @@ erDiagram
 | :--- | :--- | :--- | :--- |
 | `id` | `UUID` | PK | |
 | `organization_id` | `UUID` | FK -> `organizations.id` ON DELETE CASCADE, NOT NULL | |
-| `agent_run_id` | `UUID` | FK -> `agent_runs.id` ON DELETE CASCADE, NOT NULL | |
-| `conversation_id` | `UUID` | FK -> `conversations.id` ON DELETE CASCADE, NOT NULL | |
+| `agent_run_id` | `UUID` | NULLABLE | Links the invocation to a LangGraph run when available |
+| `conversation_id` | `UUID` | FK -> `conversations.id` ON DELETE CASCADE, NULLABLE | Nullable for admin tester calls |
 | `tool_id` | `UUID` | FK -> `tools.id` ON DELETE RESTRICT, NOT NULL | |
 | `idempotency_key` | `VARCHAR(128)` | NOT NULL | Prevents duplicate external mutations |
 | `input_payload` | `JSONB` | NOT NULL | Validated tool arguments |

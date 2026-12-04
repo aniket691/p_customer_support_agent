@@ -31,6 +31,7 @@ class Settings(BaseSettings):
 
     # Security & Auth
     jwt_secret_key: str = Field(default=_DEV_JWT_FALLBACK)
+    app_encryption_key: SecretStr = Field(default=SecretStr(""))
     jwt_algorithm: str = Field(default="HS256")
     access_token_expire_minutes: int = Field(default=15, ge=1, le=120)
     customer_token_expire_minutes: int = Field(default=1440, ge=15, le=10080)
@@ -81,6 +82,11 @@ class Settings(BaseSettings):
             raise ValueError("JWT_SECRET_KEY must be set to a strong secret in production.")
         if len(self.jwt_secret_key) < 32:
             raise ValueError("JWT_SECRET_KEY must be at least 32 characters.")
+        if (
+            self.app_env.lower() == "production"
+            and not self.app_encryption_key.get_secret_value().strip()
+        ):
+            raise ValueError("APP_ENCRYPTION_KEY must be set in production.")
         return self
 
 

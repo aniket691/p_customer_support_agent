@@ -5,9 +5,11 @@ Follows API_DESIGN.md contracts and Pydantic v2 patterns.
 
 from __future__ import annotations
 
+from datetime import datetime
+from typing import Any
 from uuid import UUID
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class MessageIn(BaseModel):
@@ -59,9 +61,16 @@ class FeedbackOut(BaseModel):
 
 
 class ToolOut(BaseModel):
-    """Output schema for a tool registry entry."""
+    """Output schema for a tool registry entry.
 
-    id: str
+    Encrypted credentials are never serialized; `has_auth_config` only signals
+    that outbound auth headers are configured.
+    """
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    organization_id: UUID
     name: str
     slug: str
     description: str
@@ -73,22 +82,28 @@ class ToolOut(BaseModel):
     required_permission: str
     risk_level: str
     requires_approval: bool
+    timeout_ms: int
     is_enabled: bool
-    created_at: str
-    updated_at: str
+    has_auth_config: bool = False
+    created_at: datetime
+    updated_at: datetime
 
 
 class ToolCreate(BaseModel):
     """Input schema for creating a tool."""
 
     name: str = Field(..., min_length=1, max_length=100)
-    slug: str = Field(..., min_length=1, max_length=80)
+    slug: str = Field(..., min_length=1, max_length=80, pattern=r"^[a-z0-9_]+$")
     description: str = Field(..., min_length=1)
     tool_type: str = Field(..., pattern=r"^(webhook|http_api|builtin)$")
     endpoint_url: str | None = Field(None, max_length=500)
     http_method: str | None = Field(None, pattern=r"^(GET|POST|PUT|PATCH|DELETE)$")
     input_schema: dict = Field(..., description="JSON Schema for argument validation")
     output_schema: str | None = Field(None, max_length=500, description="Expected response schema")
+    auth_config: dict[str, Any] | None = Field(
+        default=None,
+        description="Outbound auth headers, encrypted at rest and never returned",
+    )
     required_permission: str = Field(default="tools:execute", max_length=80)
     risk_level: str = Field(default="low", pattern=r"^(low|medium|high)$")
     requires_approval: bool = Field(default=False)
@@ -104,16 +119,25 @@ class ToolUpdate(BaseModel):
     http_method: str | None = Field(None, pattern=r"^(GET|POST|PUT|PATCH|DELETE)$")
     input_schema: dict | None = Field(None, description="JSON Schema for argument validation")
     output_schema: str | None = Field(None, max_length=500, description="Expected response schema")
+    auth_config: dict[str, Any] | None = Field(
+        default=None,
+        description="Replacement outbound auth headers; omit to keep existing",
+    )
     required_permission: str | None = Field(None, max_length=80)
     risk_level: str | None = Field(None, pattern=r"^(low|medium|high)$")
     requires_approval: bool | None = Field(None)
     timeout_ms: int | None = Field(None, ge=500, le=30000)
+    is_enabled: bool | None = Field(None)
 
 
 class ToolTestInput(BaseModel):
     """Input schema for testing a tool."""
 
     input_payload: dict = Field(..., description="Tool input arguments conforming to input_schema")
+    conversation_id: UUID | None = Field(
+        default=None,
+        description="Optional conversation context used to route an approval request",
+    )
 
 
 class ToolTestOutput(BaseModel):
@@ -121,7 +145,7 @@ class ToolTestOutput(BaseModel):
 
     success: bool
     status: str
-    output_payload: dict
+    output_payload: dict[str, Any] | str | None = None
     duration_ms: int
     error: str | None = None
     requires_approval: bool

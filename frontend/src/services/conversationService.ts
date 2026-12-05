@@ -8,7 +8,14 @@ import type {
   PortalConversationDetailEnvelope,
   PortalConversationListOut,
   PortalConversationOut,
+  TranscriptionOut,
 } from "../types/api";
+
+function voiceForm(audio: Blob): FormData {
+  const form = new FormData();
+  form.append("file", audio, "voice.webm");
+  return form;
+}
 
 export const conversationService = {
   list: (orgSlug: string, limit = 50, offset = 0) =>
@@ -35,6 +42,14 @@ export const conversationService = {
         body: JSON.stringify({ content }),
       }
     ),
+
+  transcribe: async (orgSlug: string, audio: Blob): Promise<string> => {
+    const result = await apiRequest<TranscriptionOut>(`/portal/${orgSlug}/voice/transcribe`, {
+      method: "POST",
+      body: voiceForm(audio),
+    });
+    return result.text;
+  },
 
   escalate: (orgSlug: string, conversationId: string, reason?: string) =>
     apiRequest<{ id: string; conversation_id: string; status: string }>(

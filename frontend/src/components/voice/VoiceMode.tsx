@@ -39,6 +39,8 @@ function MicIcon({ className = "" }: { className?: string }) {
 export interface VoiceModeProps {
   /** Send the transcript to the agent and return the reply to speak, if any. */
   onUtterance: (text: string) => Promise<string | null>;
+  /** Server transcription fallback used when browser speech is unreachable. */
+  transcribe?: (audio: Blob) => Promise<string>;
   className?: string;
 }
 
@@ -58,12 +60,13 @@ function placeholderFor(state: VoiceState): string {
 /**
  * Hands-free voice conversation panel for the AI agent.
  *
- * Speech recognition and synthesis come from the browser, so no audio ever
- * touches our API. Unsupported browsers get a clear fallback and keep the
- * normal text box.
+ * The browser recognizer is the fast path. If it cannot reach its speech
+ * service, the hook records a short clip and sends it to the authenticated
+ * server transcription endpoint. Unsupported browsers get a clear fallback
+ * and keep the normal text box.
  */
-export function VoiceMode({ onUtterance, className = "" }: VoiceModeProps) {
-  const voice = useVoiceConversation({ onUtterance });
+export function VoiceMode({ onUtterance, transcribe, className = "" }: VoiceModeProps) {
+  const voice = useVoiceConversation({ onUtterance, transcribe });
 
   if (!voice.supported) {
     return (
@@ -134,7 +137,9 @@ export function VoiceMode({ onUtterance, className = "" }: VoiceModeProps) {
       )}
 
       <p className="mt-2 text-[10px] text-slate-600">
-        Your browser transcribes your speech. Voice mode talks to the AI assistant only.
+        {voice.engine === "server"
+          ? "Your recording is sent to the server only for transcription. Voice mode talks to the AI assistant only."
+          : "Your browser transcribes your speech. Voice mode talks to the AI assistant only."}
       </p>
     </div>
   );

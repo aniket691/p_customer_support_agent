@@ -8,7 +8,14 @@ import type {
   PortalConversationListOut,
   PortalConversationOut,
   SupportOrgOut,
+  TranscriptionOut,
 } from "../types/api";
+
+function voiceForm(audio: Blob): FormData {
+  const form = new FormData();
+  form.append("file", audio, "voice.webm");
+  return form;
+}
 
 export const supportService = {
   getOrganization: (orgSlug: string) =>
@@ -62,6 +69,15 @@ export const supportService = {
       { method: "POST", body: JSON.stringify({ content }) },
       token
     ),
+
+  transcribe: async (orgSlug: string, token: string, audio: Blob): Promise<string> => {
+    const result = await supportApiRequest<TranscriptionOut>(
+      `/support/${orgSlug}/voice/transcribe`,
+      { method: "POST", body: voiceForm(audio) },
+      token
+    );
+    return result.text;
+  },
 
   escalate: (
     orgSlug: string,

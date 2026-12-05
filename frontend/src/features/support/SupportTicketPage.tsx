@@ -141,6 +141,16 @@ export function SupportTicketPage() {
     [load, orgSlug, ticketId, token]
   );
 
+  const transcribeAudio = useCallback(
+    (audio: Blob) => {
+      if (!token) {
+        return Promise.reject(new Error("Sign in to use voice mode."));
+      }
+      return supportService.transcribe(orgSlug, token, audio);
+    },
+    [orgSlug, token]
+  );
+
   useEffect(() => {
     void load();
   }, [load]);
@@ -282,7 +292,9 @@ export function SupportTicketPage() {
           </p>
         ) : (
           <>
-            {!isHumanHandling ? <VoiceMode onUtterance={sendContent} /> : null}
+            {!isHumanHandling ? (
+              <VoiceMode onUtterance={sendContent} transcribe={transcribeAudio} />
+            ) : null}
             <form onSubmit={handleSend} className="space-y-2">
               <textarea
                 value={draft}

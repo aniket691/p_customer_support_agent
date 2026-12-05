@@ -13,6 +13,11 @@ export interface HealthResponse {
   status: string;
 }
 
+export interface TranscriptionOut {
+  text: string;
+  model: string;
+}
+
 export interface ReadinessResponse {
   status: string;
   db: "up" | "down";

@@ -222,6 +222,16 @@ export function ChatPage() {
     [loadConversations, loadDetail, orgSlug, selectedId]
   );
 
+  const transcribeAudio = useCallback(
+    (audio: Blob) => {
+      if (!orgSlug) {
+        return Promise.reject(new Error("No active organization."));
+      }
+      return conversationService.transcribe(orgSlug, audio);
+    },
+    [orgSlug]
+  );
+
   const handleSend = async () => {
     const content = draft.trim();
     if (!content || !orgSlug || isSending) return;
@@ -366,7 +376,11 @@ export function ChatPage() {
 
           <footer className="border-t border-slate-800 p-3">
             {conversation?.status !== "escalated" ? (
-              <VoiceMode onUtterance={sendContent} className="mb-3" />
+              <VoiceMode
+                onUtterance={sendContent}
+                transcribe={transcribeAudio}
+                className="mb-3"
+              />
             ) : null}
             <div className="flex items-end gap-2">
               <textarea

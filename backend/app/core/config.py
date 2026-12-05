@@ -44,9 +44,12 @@ class Settings(BaseSettings):
     llm_provider: str = Field(default="groq")
     groq_api_key: SecretStr = Field(default=SecretStr(""))
     llm_default_model: str = Field(default="openai/gpt-oss-120b")
+    llm_transcription_model: str = Field(default="whisper-large-v3-turbo")
     # Optional PEM bundle for environments with TLS inspection (e.g. a
     # corporate antivirus/proxy root). Verification is never disabled.
     llm_ca_bundle: str | None = Field(default=None)
+    # Voice uploads are transcribed in memory and never persisted.
+    voice_max_audio_bytes: int = Field(default=10 * 1024 * 1024, ge=64 * 1024)
 
     embedding_provider: str = Field(default="local")
     embedding_api_key: SecretStr = Field(default=SecretStr(""))

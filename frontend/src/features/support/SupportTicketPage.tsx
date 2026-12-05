@@ -4,6 +4,7 @@ import { MessageBubble } from "../../components/chat/MessageBubble";
 import { Button } from "../../components/ui/Button";
 import { Card } from "../../components/ui/Card";
 import { PriorityChip, TicketStatusChip } from "../../components/ui/TicketStatusChip";
+import { VoiceMode } from "../../components/voice/VoiceMode";
 import { useSupportAuth } from "../../hooks/useSupportAuth";
 import { ApiClientError } from "../../lib/apiClient";
 import { formatDateTime } from "../../lib/format";
@@ -130,6 +131,16 @@ export function SupportTicketPage() {
     [orgSlug, token, ticketId]
   );
 
+  const sendContent = useCallback(
+    async (content: string): Promise<string | null> => {
+      if (!token || !ticketId) return null;
+      const turn = await supportService.sendMessage(orgSlug, token, ticketId, content);
+      await load(true);
+      return turn.ai_message?.content ?? null;
+    },
+    [load, orgSlug, ticketId, token]
+  );
+
   useEffect(() => {
     void load();
   }, [load]);
@@ -156,9 +167,8 @@ export function SupportTicketPage() {
     setIsSending(true);
     setError(null);
     try {
-      await supportService.sendMessage(orgSlug, token, ticketId, draft.trim());
+      await sendContent(draft.trim());
       setDraft("");
-      await load(true);
     } catch (err) {
       setError(err instanceof ApiClientError ? err.message : "Could not send your message.");
     } finally {
@@ -271,38 +281,41 @@ export function SupportTicketPage() {
             This ticket is closed. Open a new ticket if you need more help.
           </p>
         ) : (
-          <form onSubmit={handleSend} className="space-y-2">
-            <textarea
-              value={draft}
-              onChange={(event) => setDraft(event.target.value)}
-              rows={3}
-              maxLength={5000}
-              placeholder={isHumanHandling ? "Reply to the support agent..." : "Message the AI assistant..."}
-              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-            />
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-[11px] text-slate-500">
-                {isHumanHandling
-                  ? "Your reply goes straight to the human agent."
-                  : "The AI assistant replies instantly; escalate anytime."}
-              </span>
-              <div className="flex items-center gap-2">
-                {canEscalate ? (
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    onClick={handleEscalate}
-                    isLoading={isEscalating}
-                  >
-                    Talk to a human
+          <>
+            {!isHumanHandling ? <VoiceMode onUtterance={sendContent} /> : null}
+            <form onSubmit={handleSend} className="space-y-2">
+              <textarea
+                value={draft}
+                onChange={(event) => setDraft(event.target.value)}
+                rows={3}
+                maxLength={5000}
+                placeholder={isHumanHandling ? "Reply to the support agent..." : "Message the AI assistant..."}
+                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              />
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[11px] text-slate-500">
+                  {isHumanHandling
+                    ? "Your reply goes straight to the human agent."
+                    : "The AI assistant replies instantly; escalate anytime."}
+                </span>
+                <div className="flex items-center gap-2">
+                  {canEscalate ? (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      onClick={handleEscalate}
+                      isLoading={isEscalating}
+                    >
+                      Talk to a human
+                    </Button>
+                  ) : null}
+                  <Button type="submit" isLoading={isSending} disabled={!draft.trim()}>
+                    Send
                   </Button>
-                ) : null}
-                <Button type="submit" isLoading={isSending} disabled={!draft.trim()}>
-                  Send
-                </Button>
+                </div>
               </div>
-            </div>
-          </form>
+            </form>
+          </>
         )}
       </Card>
 

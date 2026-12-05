@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Button } from "../../components/ui/Button";
+import { VoiceMode } from "../../components/voice/VoiceMode";
 import { useAuth } from "../../hooks/useAuth";
 import { conversationService } from "../../services/conversationService";
 import type {
@@ -202,13 +203,9 @@ export function ChatPage() {
     }
   };
 
-  const handleSend = async () => {
-    const content = draft.trim();
-    if (!content || !orgSlug || isSending) return;
-
-    setIsSending(true);
-    setError(null);
-    try {
+  const sendContent = useCallback(
+    async (content: string): Promise<string | null> => {
+      if (!orgSlug) return null;
       let conversationId = selectedId;
       if (!conversationId) {
         const created = await conversationService.create(orgSlug, {
@@ -218,9 +215,22 @@ export function ChatPage() {
         setSelectedId(created.id);
       }
 
-      await conversationService.sendMessage(orgSlug, conversationId, content);
-      setDraft("");
+      const turn = await conversationService.sendMessage(orgSlug, conversationId, content);
       await Promise.all([loadDetail(conversationId), loadConversations()]);
+      return turn.ai_message?.content ?? null;
+    },
+    [loadConversations, loadDetail, orgSlug, selectedId]
+  );
+
+  const handleSend = async () => {
+    const content = draft.trim();
+    if (!content || !orgSlug || isSending) return;
+
+    setIsSending(true);
+    setError(null);
+    try {
+      await sendContent(content);
+      setDraft("");
     } catch (err) {
       setError(err instanceof Error ? err.message : "The agent could not reply.");
       if (selectedId) {
@@ -355,6 +365,9 @@ export function ChatPage() {
           </div>
 
           <footer className="border-t border-slate-800 p-3">
+            {conversation?.status !== "escalated" ? (
+              <VoiceMode onUtterance={sendContent} className="mb-3" />
+            ) : null}
             <div className="flex items-end gap-2">
               <textarea
                 value={draft}

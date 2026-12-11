@@ -6,27 +6,26 @@ Scoped to `{org_id}` with proper RBAC:
 - Customers can request escalation via portal
 """
 
-from typing import Any
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings, get_settings
-from app.core.dependencies import OrgContext, OrgRole, get_current_user, require_org_membership
+from app.core.dependencies import OrgContext, OrgRole, require_org_membership
 from app.core.exceptions import AppError
 from app.db.session import get_db_session
 from app.models.audit_log import ActorType
 from app.models.tool import Tool
 from app.models.tool_execution import ToolExecution
-from app.models.user import User
 from app.schemas.message import (
     ApprovalApprove,
     ApprovalReject,
     ApprovalRequestOut,
+    AssignEscalationRequest,
     EscalateRequest,
-    EscalateResponse,
     EscalationOut,
+    ResolveEscalationRequest,
 )
 from app.services.approval_service import ApprovalService
 from app.services.audit_service import AuditService
@@ -167,48 +166,58 @@ async def reject_approval(
 @router.post("/escalations", response_model=EscalationOut, status_code=status.HTTP_201_CREATED)
 async def create_escalation(
     body: EscalateRequest,
-    ctx: Any = Depends(require_org_membership(OrgRole.AGENT)),
+    ctx: OrgContext = Depends(require_org_membership(OrgRole.AGENT)),
     db: AsyncSession = Depends(get_db_session),
-    settings: Any = Depends(get_settings),
 ) -> EscalationOut:
-    """Create a new escalation (agent can initiate, customer can too via portal)."""
-
-    service = EscalationService(db)
-    escalation = await service.create_escalation(
+    """Escalate a conversation to a human agent (staff initiated)."""
+    escalation = await EscalationService(db).create_escalation(
+        organization_id=ctx.organization.id,
         conversation_id=body.conversation_id,
-        customer_id=ctx.user.id,
-        reason=body.reason,
+        reason=body.reason or "staff_requested",
         reason_detail=body.reason_detail,
     )
+    await AuditService(db).record(
+        organization_id=ctx.organization.id,
+        actor_type=ActorType.USER,
+        actor_id=ctx.user.id,
+        action="escalation.created",
+        resource_type="escalation",
+        details={"conversation_id": str(body.conversation_id)},
+    )
+    await db.commit()
     return escalation
 
 
 @router.get("/escalations", response_model=list[EscalationOut], status_code=status.HTTP_200_OK)
 async def list_escalations(
-    ctx: Any = Depends(require_org_membership(OrgRole.VIEWER)),
+    status_filter: str | None = Query(default=None, alias="status"),
+    ctx: OrgContext = Depends(require_org_membership(OrgRole.VIEWER)),
     db: AsyncSession = Depends(get_db_session),
 ) -> list[EscalationOut]:
     """List escalations for the organization."""
-
-    service = EscalationService(db)
-    escalations = await service.list_escalations(org_id=ctx.organization.id)
-    return escalations
+    return await EscalationService(db).list_escalations(
+        organization_id=ctx.organization.id,
+        status=status_filter,
+    )
 
 
 @router.get("/escalations/{esc_id}", response_model=EscalationOut, status_code=status.HTTP_200_OK)
 async def get_escalation(
     esc_id: UUID,
-    ctx: Any = Depends(require_org_membership(OrgRole.VIEWER)),
+    ctx: OrgContext = Depends(require_org_membership(OrgRole.VIEWER)),
     db: AsyncSession = Depends(get_db_session),
 ) -> EscalationOut:
     """Get a specific escalation."""
-
-    service = EscalationService(db)
-    escalation = await service.get_escalation(esc_id=esc_id)
-    if not escalation:
-        from fastapi import HTTPException
-
-        raise HTTPException(status_code=404, detail="Escalation not found")
+    escalation = await EscalationService(db).get_escalation(
+        organization_id=ctx.organization.id,
+        escalation_id=esc_id,
+    )
+    if escalation is None:
+        raise AppError(
+            code="ESCALATION_NOT_FOUND",
+            message="Escalation not found.",
+            status_code=404,
+        )
     return escalation
 
 
@@ -217,18 +226,26 @@ async def get_escalation(
 )
 async def assign_escalation(
     esc_id: UUID,
-    body: dict,  # assigned_to: UUID
-    ctx: Any = Depends(require_org_membership(OrgRole.ADMIN)),
+    body: AssignEscalationRequest,
+    ctx: OrgContext = Depends(require_org_membership(OrgRole.ADMIN)),
     db: AsyncSession = Depends(get_db_session),
-    settings: Any = Depends(get_settings),
 ) -> EscalationOut:
     """Assign escalation to a support agent (admin only)."""
-
-    service = EscalationService(db)
-    escalation = await service.assign_escalation(
-        esc_id=esc_id,
-        assigned_to=UUID(body.get("assigned_to")) if body.get("assigned_to") else None,
+    escalation = await EscalationService(db).assign_escalation(
+        organization_id=ctx.organization.id,
+        escalation_id=esc_id,
+        assigned_to=body.assigned_to,
     )
+    await AuditService(db).record(
+        organization_id=ctx.organization.id,
+        actor_type=ActorType.USER,
+        actor_id=ctx.user.id,
+        action="escalation.assigned",
+        resource_type="escalation",
+        resource_id=esc_id,
+        details={"assigned_to": str(body.assigned_to)},
+    )
+    await db.commit()
     return escalation
 
 
@@ -237,43 +254,24 @@ async def assign_escalation(
 )
 async def resolve_escalation(
     esc_id: UUID,
-    body: dict,  # resolution_notes: str
-    ctx: Any = Depends(require_org_membership(OrgRole.AGENT)),
+    body: ResolveEscalationRequest,
+    ctx: OrgContext = Depends(require_org_membership(OrgRole.AGENT)),
     db: AsyncSession = Depends(get_db_session),
-    settings: Any = Depends(get_settings),
 ) -> EscalationOut:
     """Resolve an escalation (agent can resolve)."""
-
-    service = EscalationService(db)
-    escalation = await service.resolve_escalation(
-        esc_id=esc_id,
-        resolution_notes=body.get("resolution_notes"),
+    escalation = await EscalationService(db).resolve_escalation(
+        organization_id=ctx.organization.id,
+        escalation_id=esc_id,
+        resolved_by=ctx.user.id,
+        resolution_notes=body.resolution_notes,
     )
+    await AuditService(db).record(
+        organization_id=ctx.organization.id,
+        actor_type=ActorType.USER,
+        actor_id=ctx.user.id,
+        action="escalation.resolved",
+        resource_type="escalation",
+        resource_id=esc_id,
+    )
+    await db.commit()
     return escalation
-
-
-# ---------------------------------------------------------------------------
-# Customer Escalation Portal Endpoint
-# ---------------------------------------------------------------------------
-
-
-@router.post(
-    "/conversations/{conv_id}/escalate",
-    response_model=EscalateResponse,
-    status_code=status.HTTP_200_OK,
-)
-async def customer_escalate_portal(
-    conv_id: UUID,
-    body: EscalateRequest,
-    current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db_session),
-    escalation_service: Any = Depends(),  # EscalationService dependency
-) -> EscalateResponse:
-    """Customer-initiated escalation from the portal."""
-
-    esc = await escalation_service.create_escalation(
-        conversation_id=conv_id,
-        customer_id=current_user.id,
-        reason=body.reason or "customer_requested",
-    )
-    return esc

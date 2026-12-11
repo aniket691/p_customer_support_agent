@@ -130,16 +130,16 @@ class AnalyticsService:
         """Get agent performance metrics."""
         # Runs by status
         runs_by_status_result = await self.db.execute(
-            select(AgentRun.status, func.count(AgentRun.id))
+            select(AgentRun.status, func.count(AgentRun.id).label("total"))
             .select_from(AgentRun)
             .where(AgentRun.organization_id == org_id)
             .group_by(AgentRun.status)
         )
-        runs_by_status = {row.status: row.count for row in runs_by_status_result.all()}
+        runs_by_status = {row.status: row.total for row in runs_by_status_result.all()}
 
         # Top intents
         top_ints_result = await self.db.execute(
-            select(AgentRun.intent, func.count(AgentRun.id))
+            select(AgentRun.intent, func.count(AgentRun.id).label("total"))
             .select_from(AgentRun)
             .where(
                 AgentRun.organization_id == org_id,
@@ -149,7 +149,7 @@ class AnalyticsService:
             .order_by(func.count(AgentRun.id).desc())
             .limit(10)
         )
-        top_intents = [{"intent": row.intent, "count": row.count} for row in top_ints_result.all()]
+        top_intents = [{"intent": row.intent, "count": row.total} for row in top_ints_result.all()]
 
         # Average confidence
         avg_conf_result = await self.db.execute(
@@ -165,17 +165,17 @@ class AnalyticsService:
         # Daily volume
         daily_volume_result = await self.db.execute(
             select(
-                func.extract("day", AgentRun.created_at).cast(Integer).label("day"),
-                func.count(AgentRun.id).label("count"),
+                func.extract("day", AgentRun.started_at).cast(Integer).label("day"),
+                func.count(AgentRun.id).label("total"),
             )
             .select_from(AgentRun)
             .where(AgentRun.organization_id == org_id)
-            .group_by(func.extract("day", AgentRun.created_at))
-            .order_by(func.extract("day", AgentRun.created_at))
+            .group_by(func.extract("day", AgentRun.started_at))
+            .order_by(func.extract("day", AgentRun.started_at))
             .limit(30)
         )
         daily_volume = [
-            {"day": int(row.day), "count": row.count} for row in daily_volume_result.all()
+            {"day": int(row.day), "count": row.total} for row in daily_volume_result.all()
         ]
 
         return {

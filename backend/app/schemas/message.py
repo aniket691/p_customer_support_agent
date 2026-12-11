@@ -182,6 +182,18 @@ class EscalateRequest(BaseModel):
     reason_detail: str | None = Field(None, max_length=500)
 
 
+class AssignEscalationRequest(BaseModel):
+    """Input schema for assigning an escalation to a support user."""
+
+    assigned_to: UUID
+
+
+class ResolveEscalationRequest(BaseModel):
+    """Input schema for resolving an escalation."""
+
+    resolution_notes: str | None = Field(default=None, max_length=2000)
+
+
 class EscalateResponse(BaseModel):
     """Response schema for escalation creation."""
 

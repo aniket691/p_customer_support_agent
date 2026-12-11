@@ -1,4 +1,4 @@
-import { Outlet, Route, Routes } from "react-router-dom";
+import { Link, Outlet, Route, Routes } from "react-router-dom";
 import { AppLayout } from "../components/layout/AppLayout";
 import { ProtectedRoute } from "../components/layout/ProtectedRoute";
 import { Card } from "../components/ui/Card";
@@ -67,6 +67,24 @@ function HomePage() {
   );
 }
 
+function NotFoundPage() {
+  return (
+    <div className="mx-auto max-w-lg space-y-4 py-16 text-center">
+      <p className="text-sm font-medium uppercase tracking-wide text-indigo-400">404</p>
+      <h1 className="text-2xl font-bold text-white">Page not found</h1>
+      <p className="text-sm text-slate-400">
+        The page you are looking for does not exist or you do not have access to it.
+      </p>
+      <Link
+        to="/"
+        className="inline-flex rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-500"
+      >
+        Back to home
+      </Link>
+    </div>
+  );
+}
+
 function StaffLayout() {
   return (
     <AppLayout>
@@ -99,6 +117,8 @@ export function AppRouter() {
         <Route index element={<SupportHomePage />} />
         <Route path="tickets/:ticketId" element={<SupportTicketPage />} />
       </Route>
+
+      <Route path="*" element={<NotFoundPage />} />
     </Routes>
   );
 }

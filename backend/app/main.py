@@ -6,7 +6,11 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import Settings, get_settings
 from app.core.exceptions import register_exception_handlers
 from app.core.logging import configure_logging
-from app.core.middleware import RequestIdMiddleware
+from app.core.middleware import (
+    BodySizeLimitMiddleware,
+    RequestIdMiddleware,
+    SecurityHeadersMiddleware,
+)
 from app.db.session import check_db_ready, check_redis_ready
 from app.schemas.common import ReadinessResponse
 
@@ -27,6 +31,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         redoc_url="/api/v1/redoc" if resolved.debug else None,
     )
 
+    # Middleware order: the last added wrapper is the outermost, so CORS runs
+    # first (it must decorate even early rejections such as 413 responses).
+    app.add_middleware(
+        BodySizeLimitMiddleware,
+        max_bytes=resolved.max_request_body_bytes,
+    )
+    app.add_middleware(
+        SecurityHeadersMiddleware,
+        enable_hsts=resolved.enable_hsts,
+    )
+    app.add_middleware(RequestIdMiddleware)
     if resolved.cors_origins:
         app.add_middleware(
             CORSMiddleware,
@@ -36,7 +51,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             allow_headers=["*"],
         )
 
-    app.add_middleware(RequestIdMiddleware)
     register_exception_handlers(app)
 
     # Single canonical mount point. Individual routers already declare their

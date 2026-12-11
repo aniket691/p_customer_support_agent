@@ -22,10 +22,23 @@ class Settings(BaseSettings):
     debug: bool = Field(default=False)
     api_v1_prefix: str = "/api/v1"
     log_level: str = Field(default="INFO")
+    # Reject oversized JSON/upload bodies before they reach a route.
+    max_request_body_bytes: int = Field(default=12 * 1024 * 1024, ge=1024)
+    # Emit HSTS only when the deployment is served over HTTPS.
+    enable_hsts: bool = Field(default=False)
+    # Rate limiting is on by default. It degrades to a per-process limiter when
+    # Redis is unavailable so auth endpoints never become an open relay.
+    rate_limit_enabled: bool = Field(default=True)
+    trust_proxy_headers: bool = Field(default=False)
 
     database_url: str = Field(
         default="postgresql+asyncpg://postgres:postgres@localhost:5432/aegissupport"
     )
+    db_pool_size: int = Field(default=10, ge=1, le=100)
+    db_max_overflow: int = Field(default=20, ge=0, le=200)
+    db_pool_timeout_seconds: int = Field(default=30, ge=1, le=300)
+    db_pool_recycle_seconds: int = Field(default=1800, ge=60)
+    db_statement_timeout_ms: int = Field(default=30000, ge=1000, le=600000)
     redis_url: str = Field(default="redis://localhost:6379/0")
     cors_origins: list[str] = Field(default_factory=lambda: ["http://localhost:5173"])
 
@@ -84,15 +97,21 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_production_secrets(self) -> "Settings":
-        if self.app_env.lower() == "production" and self.jwt_secret_key == _DEV_JWT_FALLBACK:
+        is_production = self.app_env.lower() == "production"
+        if is_production and self.jwt_secret_key == _DEV_JWT_FALLBACK:
             raise ValueError("JWT_SECRET_KEY must be set to a strong secret in production.")
         if len(self.jwt_secret_key) < 32:
             raise ValueError("JWT_SECRET_KEY must be at least 32 characters.")
-        if (
-            self.app_env.lower() == "production"
-            and not self.app_encryption_key.get_secret_value().strip()
-        ):
+        if is_production and not self.app_encryption_key.get_secret_value().strip():
             raise ValueError("APP_ENCRYPTION_KEY must be set in production.")
+        if is_production and self.debug:
+            raise ValueError("DEBUG must be false in production.")
+        if is_production and not self.refresh_cookie_secure:
+            raise ValueError("REFRESH_COOKIE_SECURE must be true in production.")
+        if is_production and "*" in self.cors_origins:
+            raise ValueError("CORS_ORIGINS must not contain '*' in production.")
+        if self.jwt_algorithm not in {"HS256", "HS384", "HS512"}:
+            raise ValueError("JWT_ALGORITHM must be an HMAC algorithm.")
         return self
 
 

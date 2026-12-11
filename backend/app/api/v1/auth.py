@@ -4,6 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings, get_settings
 from app.core.dependencies import get_current_user
+from app.core.rate_limit import rate_limit
 from app.db.session import get_db_session
 from app.models.user import User
 from app.schemas.auth import (
@@ -18,6 +19,12 @@ from app.services.auth_service import AuthService
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 _optional_bearer = HTTPBearer(auto_error=False)
+
+# Credential endpoints are the primary brute-force target. Limits are keyed by
+# client address and degrade to an in-process counter if Redis is down.
+_login_rate_limit = rate_limit("auth:login", limit=10, window_seconds=300)
+_register_rate_limit = rate_limit("auth:register", limit=5, window_seconds=3600)
+_refresh_rate_limit = rate_limit("auth:refresh", limit=30, window_seconds=300)
 
 
 def _set_refresh_cookie(response: Response, token: str, settings: Settings) -> None:
@@ -48,7 +55,12 @@ def _client_context(request: Request) -> tuple[str | None, str | None]:
     return user_agent, ip_address
 
 
-@router.post("/register", response_model=RegisterResponse, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/register",
+    response_model=RegisterResponse,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(_register_rate_limit)],
+)
 async def register(
     body: RegisterRequest,
     request: Request,
@@ -70,7 +82,11 @@ async def register(
     return result.payload
 
 
-@router.post("/login", response_model=LoginResponse)
+@router.post(
+    "/login",
+    response_model=LoginResponse,
+    dependencies=[Depends(_login_rate_limit)],
+)
 async def login(
     body: LoginRequest,
     request: Request,
@@ -90,7 +106,11 @@ async def login(
     return result.payload
 
 
-@router.post("/refresh", response_model=RefreshResponse)
+@router.post(
+    "/refresh",
+    response_model=RefreshResponse,
+    dependencies=[Depends(_refresh_rate_limit)],
+)
 async def refresh(
     request: Request,
     response: Response,

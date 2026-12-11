@@ -22,6 +22,7 @@ from app.ai.embeddings import get_embedding_provider
 from app.core.config import Settings, get_settings
 from app.core.dependencies import CustomerContext, get_customer_context
 from app.core.exceptions import AppError
+from app.core.rate_limit import rate_limit
 from app.db.session import get_db_session
 from app.models.conversation import Conversation, Message
 from app.repositories.organization_repository import OrganizationRepository
@@ -57,6 +58,10 @@ router = APIRouter(prefix="/support/{org_slug}", tags=["support"])
 logger = logging.getLogger(__name__)
 
 _AI_PAUSED_STATUSES = {"escalated"}
+
+_customer_login_rate_limit = rate_limit("support:login", limit=10, window_seconds=300)
+_customer_register_rate_limit = rate_limit("support:register", limit=5, window_seconds=3600)
+_customer_write_rate_limit = rate_limit("support:write", limit=60, window_seconds=60)
 
 
 def _not_found() -> AppError:
@@ -132,6 +137,7 @@ async def get_support_org(
     "/auth/register",
     response_model=CustomerAuthResponse,
     status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(_customer_register_rate_limit)],
 )
 async def register_customer(
     body: CustomerRegisterRequest,
@@ -156,7 +162,11 @@ async def register_customer(
     )
 
 
-@router.post("/auth/login", response_model=CustomerAuthResponse)
+@router.post(
+    "/auth/login",
+    response_model=CustomerAuthResponse,
+    dependencies=[Depends(_customer_login_rate_limit)],
+)
 async def login_customer(
     body: CustomerLoginRequest,
     org_slug: str = Path(...),
@@ -211,6 +221,7 @@ async def list_tickets(
     "/conversations",
     response_model=PortalConversationOut,
     status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(_customer_write_rate_limit)],
 )
 async def create_ticket(
     body: StartConversationRequest,
@@ -243,9 +254,7 @@ async def create_ticket(
         conversation_id=UUID(ticket.id),
         organization_id=ctx.organization.id,
     )
-    opening_message = next(
-        (m for m in reversed(messages) if m.sender_type == "customer"), None
-    )
+    opening_message = next((m for m in reversed(messages) if m.sender_type == "customer"), None)
     if conversation is None or opening_message is None:
         return ticket
 
@@ -296,6 +305,7 @@ async def get_ticket(
     "/conversations/{conv_id}/messages",
     response_model=ConversationTurnOut,
     status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(_customer_write_rate_limit)],
 )
 async def send_customer_message(
     conv_id: UUID,

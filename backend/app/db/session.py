@@ -13,10 +13,24 @@ from app.core.config import get_settings
 
 settings = get_settings()
 
-engine: AsyncEngine = create_async_engine(
-    settings.database_url,
-    pool_pre_ping=True,
-)
+_engine_kwargs: dict[str, object] = {
+    "pool_pre_ping": True,
+    "pool_size": settings.db_pool_size,
+    "max_overflow": settings.db_max_overflow,
+    "pool_timeout": settings.db_pool_timeout_seconds,
+    "pool_recycle": settings.db_pool_recycle_seconds,
+}
+if settings.database_url.startswith("postgresql"):
+    # Bound runaway queries and tag connections for DB-side observability.
+    # Non-PostgreSQL URLs (e.g. SQLite in local probes) reject these args.
+    _engine_kwargs["connect_args"] = {
+        "server_settings": {
+            "application_name": "aegissupport-api",
+            "statement_timeout": str(settings.db_statement_timeout_ms),
+        }
+    }
+
+engine: AsyncEngine = create_async_engine(settings.database_url, **_engine_kwargs)
 
 AsyncSessionLocal = async_sessionmaker(
     bind=engine,

@@ -38,9 +38,7 @@ async def _register_staff(client: AsyncClient, *, email: str, org_name: str) -> 
     return response.json()
 
 
-async def _register_customer(
-    client: AsyncClient, *, slug: str, email: str
-) -> dict[str, Any]:
+async def _register_customer(client: AsyncClient, *, slug: str, email: str) -> dict[str, Any]:
     response = await client.post(
         f"/api/v1/support/{slug}/auth/register",
         json={"email": email, "password": CUSTOMER_PASSWORD, "name": "Cara Customer"},

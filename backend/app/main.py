@@ -46,6 +46,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.add_middleware(
             CORSMiddleware,
             allow_origins=list(resolved.cors_origins),
+            allow_origin_regex=resolved.cors_origin_regex or None,
             allow_credentials=True,
             allow_methods=["*"],
             allow_headers=["*"],

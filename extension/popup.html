@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>AegisSupport Autofill</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <header class="header">
+      <div class="brand">
+        <span class="logo">A</span>
+        <div>
+          <h1>AegisSupport</h1>
+          <p>Form autofill</p>
+        </div>
+      </div>
+      <button id="sign-out" class="link" hidden>Sign out</button>
+    </header>
+
+    <section id="connect-view">
+      <p class="hint">
+        Sign in with your AegisSupport staff account. The token is kept in this
+        browser session only.
+      </p>
+      <form id="connect-form">
+        <label for="api-base">API base URL</label>
+        <input id="api-base" type="url" value="http://localhost:8000" required />
+
+        <label for="email">Email</label>
+        <input id="email" type="email" autocomplete="username" required />
+
+        <label for="password">Password</label>
+        <input id="password" type="password" autocomplete="current-password" required />
+
+        <label for="organization" id="organization-label" hidden>Organization</label>
+        <select id="organization" hidden></select>
+
+        <button id="connect" type="submit">Sign in</button>
+      </form>
+      <p id="connect-status" class="status" role="status"></p>
+    </section>
+
+    <section id="main-view" hidden>
+      <div class="session">
+        <span id="session-label"></span>
+        <span class="pill">connected</span>
+      </div>
+
+      <label for="conversation-id">Ticket / conversation ID (optional)</label>
+      <input id="conversation-id" placeholder="Paste a ticket UUID for ticket data" />
+
+      <button id="scan" class="secondary" type="button">Scan page &amp; suggest</button>
+      <p id="status" class="status" role="status"></p>
+
+      <div id="result" hidden>
+        <div class="result-head">
+          <span id="field-count"></span>
+          <button id="toggle-all" class="link" type="button">Toggle all</button>
+        </div>
+        <div id="fields" class="fields"></div>
+        <button id="fill" type="button" disabled>Fill selected fields</button>
+        <p class="hint small">
+          Nothing is submitted automatically. Review values before saving the form.
+        </p>
+      </div>
+    </section>
+
+    <script src="popup.js"></script>
+  </body>
+</html>

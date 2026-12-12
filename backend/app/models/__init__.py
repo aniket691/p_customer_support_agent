@@ -14,6 +14,7 @@ from app.models.conversation import (
     SenderType,
 )
 from app.models.escalation import Escalation
+from app.models.form_profile import FormProfile
 from app.models.knowledge import KnowledgeChunk, KnowledgeDocument
 from app.models.organization import Organization, OrgMembership, OrgRole, OrgStatus
 from app.models.tool import Tool
@@ -35,6 +36,7 @@ __all__ = [
     "ApprovalRequest",
     "Customer",
     "Escalation",
+    "FormProfile",
     "Message",
     "KnowledgeChunk",
     "KnowledgeDocument",

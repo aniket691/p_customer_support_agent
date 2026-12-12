@@ -41,6 +41,13 @@ class Settings(BaseSettings):
     db_statement_timeout_ms: int = Field(default=30000, ge=1000, le=600000)
     redis_url: str = Field(default="redis://localhost:6379/0")
     cors_origins: list[str] = Field(default_factory=lambda: ["http://localhost:5173"])
+    # Chrome extension pages have an opaque ``chrome-extension://<id>`` origin.
+    # The autofill extension normally relies on host permissions, but matching
+    # the scheme here keeps browser CORS preflights working in every browser.
+    cors_origin_regex: str | None = Field(
+        default=r"^chrome-extension://[a-p]{32}$",
+        description="Optional regex for extra allowed origins (extension IDs).",
+    )
 
     # Security & Auth
     jwt_secret_key: str = Field(default=_DEV_JWT_FALLBACK)

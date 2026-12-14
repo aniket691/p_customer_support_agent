@@ -6,7 +6,6 @@ import { StatusBadge } from "../components/ui/StatusBadge";
 import { LoginPage } from "../features/auth/LoginPage";
 import { RegisterPage } from "../features/auth/RegisterPage";
 import { ChatPage } from "../features/conversations/ChatPage";
-import { FormProfilesPage } from "../features/forms/FormProfilesPage";
 import { InboxPage } from "../features/inbox/InboxPage";
 import { InboxTicketPage } from "../features/inbox/InboxTicketPage";
 import { KnowledgeBasePage } from "../features/knowledge/KnowledgeBasePage";
@@ -108,7 +107,6 @@ export function AppRouter() {
           <Route path="/inbox/:conversationId" element={<InboxTicketPage />} />
           <Route path="/knowledge" element={<KnowledgeBasePage />} />
           <Route path="/tools" element={<ToolsPage />} />
-          <Route path="/forms" element={<FormProfilesPage />} />
           <Route path="/organizations/new" element={<CreateOrganizationPage />} />
           <Route path="/organizations/:orgId/settings" element={<OrganizationSettingsPage />} />
           <Route path="/organizations/:orgId/members" element={<OrganizationMembersPage />} />

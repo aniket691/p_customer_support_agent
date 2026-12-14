@@ -12,7 +12,6 @@ Multi-tenant autonomous AI customer support platform built with **FastAPI**, **P
 - [Security Design](docs/SECURITY_DESIGN.md)
 - [Implementation Roadmap](docs/IMPLEMENTATION_ROADMAP.md)
 - [Development Plan (post-MVP to production)](docs/DEVELOPMENT_PLAN.md)
-- [Form Autofill Extension](docs/FORM_AUTOFILL.md)
 
 ## Quick Start (Docker Compose)
 

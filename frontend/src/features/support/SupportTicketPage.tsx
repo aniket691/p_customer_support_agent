@@ -11,6 +11,23 @@ import { formatDateTime } from "../../lib/format";
 import { supportService } from "../../services/supportService";
 import type { PortalConversationDetailEnvelope } from "../../types/api";
 
+function ChevronLeftIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2.5}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="h-[22px] w-[22px]"
+    >
+      <path d="m15 18-6-6 6-6" />
+    </svg>
+  );
+}
+
 function FeedbackForm({ ticketId }: { ticketId: string }) {
   const { orgSlug, token } = useSupportAuth();
   const [rating, setRating] = useState(5);
@@ -241,9 +258,11 @@ export function SupportTicketPage() {
         <div>
           <Link
             to={`/support/${orgSlug}`}
-            className="text-xs font-medium text-indigo-400 hover:text-indigo-300"
+            aria-label="Back to your tickets"
+            title="Back to your tickets"
+            className="inline-flex items-center rounded-md text-white transition-colors hover:text-gray-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
           >
-            ← Back to your tickets
+            <ChevronLeftIcon />
           </Link>
           <h1 className="mt-1 text-xl font-bold tracking-tight text-white">
             {conversation.subject || "Untitled ticket"}

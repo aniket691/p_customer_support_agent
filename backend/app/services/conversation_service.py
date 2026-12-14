@@ -9,12 +9,13 @@ a multi-step agent turn is committed atomically.
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.models.agent import AgentRun
 from app.models.conversation import (
     Conversation,
     ConversationFeedback,
@@ -473,6 +474,29 @@ class ConversationService:
         history = build_history(history_rows, exclude_message_id=customer_message.id)
 
         turn = await agent.run(customer_message.content, history=history)
+
+        # Persist the execution trace before the reply so analytics and run
+        # inspection share the same source of truth even if message writes fail.
+        run_id = uuid4()
+        self.db.add(
+            AgentRun(
+                id=run_id,
+                organization_id=conversation.organization_id,
+                conversation_id=conversation.id,
+                trigger_message_id=customer_message.id,
+                thread_id=(
+                    f"org:{conversation.organization_id}:conv:{conversation.id}:run:{run_id}"
+                ),
+                status=turn.workflow_status,
+                intent=turn.intent,
+                goal=turn.goal,
+                plan={"steps": list(turn.plan)},
+                verification_result=turn.verification or None,
+                confidence_score=turn.confidence,
+                latency_ms=turn.latency_ms,
+                completed_at=datetime.now(UTC),
+            )
+        )
 
         ai_message = await self.create_message(
             conversation_id=conversation.id,

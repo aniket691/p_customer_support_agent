@@ -349,3 +349,51 @@ export interface ApprovalRequestOut {
   review_note: string | null;
   reviewed_at: string | null;
 }
+
+export interface AnalyticsOverview {
+  total_conversations: number;
+  ai_resolved_count: number;
+  ai_resolution_rate: number;
+  escalation_count: number;
+  escalation_rate: number;
+  avg_agent_latency_ms: number;
+  avg_csat_rating: number;
+  pending_approvals: number;
+}
+
+export interface TopIntent {
+  intent: string;
+  count: number;
+}
+
+export interface DailyVolumePoint {
+  date: string;
+  count: number;
+}
+
+export interface AgentPerformance {
+  runs_by_status: Record<string, number>;
+  top_intents: TopIntent[];
+  avg_confidence: number;
+  tool_success_rate: number;
+  daily_volume: DailyVolumePoint[];
+}
+
+export interface AuditLogEntry {
+  id: string;
+  actor_type: string;
+  actor_id: string | null;
+  action: string;
+  resource_type: string;
+  resource_id: string | null;
+  details: Record<string, unknown> | null;
+  ip_address: string | null;
+  created_at: string;
+}
+
+export interface AuditLogList {
+  items: AuditLogEntry[];
+  total: number;
+  limit: number;
+  offset: number;
+}

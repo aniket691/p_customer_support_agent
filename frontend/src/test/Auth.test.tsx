@@ -108,9 +108,11 @@ describe("Auth flows and protected routing", () => {
     fireEvent.click(screen.getByRole("button", { name: /Create organization/i }));
 
     await waitFor(() => {
-      expect(screen.getByText(/Welcome, Alex Rivera/i)).toBeInTheDocument();
+      expect(screen.getByText(/Alex Rivera/)).toBeInTheDocument();
       expect(screen.getByLabelText(/Active organization/i)).toBeInTheDocument();
-      expect(screen.getByText("/acme-support")).toBeInTheDocument();
+      expect(
+        screen.getByRole("option", { name: /Acme Support \(owner\)/ })
+      ).toBeInTheDocument();
     });
   });
 });

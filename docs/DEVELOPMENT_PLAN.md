@@ -2,12 +2,39 @@
 
 **Project:** AegisSupport - Autonomous AI Customer Support SaaS
 **Plan owner:** Engineering
-**Last updated:** 2026-12-11
+**Last updated:** 2026-12-13
 **Status:** Active
 
 This document is the single tracking board for work between the current MVP
 (Phases 1-9 complete) and a production launch (Phases 10-13). It is meant to be
 updated as items move, so it stays the source of truth alongside GitHub issues.
+
+---
+
+## 0. Chosen configuration (decided 2026-12-13)
+
+| Decision | Choice | Why |
+|---|---|---|
+| Product architecture | **Multi-tenant SaaS** | Already implemented: every table is organization-scoped, RBAC exists, and tenant-isolation tests pass. A single-company build would throw away the core asset. |
+| Frontend | **React + TypeScript** | Already built with Vite, React Router, TanStack Query, and Vitest. Moving to Angular is a full rewrite with no user-visible benefit. |
+| Backend and AI | **FastAPI + LangGraph** | The live agent path, tool gate, approvals, and API contracts already run here. A .NET + Python split adds a second deploy target and an internal API with no product gain. |
+| Target quality | **Production-oriented portfolio project** | Honest target for a small team: real tests, CI, security, observability, and a deployable stack, without pretending to have SOC 2, 24/7 on-call, or multi-region SLAs. Enterprise SaaS is an upgrade after a design partner commits. |
+| First major priority | **Autonomous tool execution** | This is the differentiator. The product already answers questions; completing real actions safely (order lookup, address change, refund, ticket update) is what turns a chatbot into a support agent. Advanced RAG is table stakes, multi-agent is premature, and "complete SaaS" is an outcome, not a first task. |
+
+**North star:** an AI support agent that can complete real support actions with
+evidence, deterministic authorization, and human control.
+
+**Priority order**
+
+1. Safety baseline and CI (finish what is already in flight).
+2. Deployable stack, secrets, Postgres tests, observability.
+3. **Autonomous tool execution** with risk-based policy, idempotency, and evals.
+4. Advanced RAG quality (hybrid retrieval, reranking, grounded refusals).
+5. SaaS completeness (email, widget, ops depth, metering).
+6. Multi-agent only if single-agent evals plateau.
+
+**Explicit non-goals for now:** Angular/.NET rewrite, multi-agent orchestration,
+billing integration, custom BI dashboards, and any paid infrastructure.
 
 ---
 
@@ -33,40 +60,40 @@ updated as items move, so it stays the source of truth alongside GitHub issues.
 | Tool registry, permissions, SSRF guard, approvals, escalations | Done |
 | Staff inbox, human reply, resolve/assign | Done |
 | Hands-free voice mode + server transcription fallback | Done |
-| Backend tests (53), frontend tests (14), lint/build | Passing locally |
+| Backend tests (55), frontend tests (16), lint/build | Passing locally |
 | GitHub Actions | `startup_failure` (account/repo level, not YAML) |
-| Production hardening (rate limits, headers, body limits, DB pool) | In progress, uncommitted |
-| Dead orchestration removal (`graph.py`/`agent_runner.py`) | Done locally, uncommitted |
-| Admin analytics backend | Router enabled; KPI correctness still incomplete |
-| Admin dashboard UI | Not started |
+| Production hardening (rate limits, headers, body limits, DB pool) | Committed; staff chat/voice limits and header tests still open |
+| Dead orchestration removal (`graph.py`/`agent_runner.py`) | Committed |
+| Admin analytics backend | Done locally: KPI fixes, date windows, `AgentRun` persistence (uncommitted) |
+| Admin dashboard UI | Done locally: Operations console (uncommitted) |
 | Observability, evals, deployment, email | Not started |
 
-**Work already in the tree (uncommitted, needs review + commit)**
+**Recently landed (committed)**
 
-| Change | Files | State |
-|---|---|---|
-| Redis rate limiting with in-process fallback | `core/rate_limit.py`, `auth.py`, `support.py`, `tests/test_rate_limit.py` | Auth + customer portal done; staff chat and voice not yet limited |
-| Security headers + body-size limit middleware | `core/middleware.py`, `main.py`, `config.py` | Implemented; no header tests yet |
-| Production config guards | `core/config.py`, `.env.example` | Debug off, secure cookies, no wildcard CORS, HMAC-only JWT |
-| DB pool + statement timeout | `db/session.py`, `config.py` | Implemented for PostgreSQL |
-| Deleted dead orchestration | `ai/graph.py`, `ai/agent_runner.py` | Removed |
-| Admin router enabled | `api/v1/router.py`, `api/v1/admin.py` | Reachable; analytics still partially wrong |
-| Escalation/approval cleanup, error boundary, 404 page | `escalation_service`, `approvals.py`, `App.tsx`, `router.tsx` | Implemented, tests added |
+| Change | State |
+|---|---|
+| Redis rate limiting with in-process fallback | Auth + customer portal; staff chat and voice still open |
+| Security headers, body-size limit, DB pool, production config guards | Committed; header regression tests still open |
+| Dead orchestration removed (`graph.py`, `agent_runner.py`) | Committed |
+| Tenant-scoped admin analytics + escalation lifecycle | Committed |
+| Error boundary, 404 route, development plan | Committed |
+
+**Implemented locally, awaiting review and commit**
+
+| Change | Files |
+|---|---|
+| Operations console + real KPIs + `AgentRun` persistence | `analytics_service`, `conversation_service`, `admin.py`, `schemas/analytics.py`, `DashboardPage.tsx`, `analyticsService.ts` |
+| Analytics and dashboard tests | `tests/test_analytics.py`, `src/test/Dashboard.test.tsx` |
 
 **Known defects still open**
 
-1. `AnalyticsService` counts `Conversation.status == "completed"` (invalid
-   status), so AI resolution is always 0.
-2. `AgentRun` is queried by analytics but never written by the live workflow,
-   so agent-performance metrics are empty.
-3. Analytics date filters are accepted then ignored.
-4. `tool_success_rate` is hardcoded to `0.0`.
-5. Rate limiting is missing on staff chat and voice transcription.
-6. Security headers and body limits have no regression tests.
-7. CORS still allows `allow_methods=["*"]` / `allow_headers=["*"]`.
-8. Tests run on SQLite while production runs PostgreSQL + pgvector.
-9. `ruff format --check` fails on `support.py`; CI does not enforce it.
-10. No backend type checking (mypy/pyright) and no coverage measurement.
+1. Rate limiting is missing on staff chat send and voice transcription.
+2. Security headers and body limits have no regression tests; CORS still uses
+   `allow_methods=["*"]` / `allow_headers=["*"]`.
+3. Tests run on SQLite while production runs PostgreSQL + pgvector.
+4. CI does not enforce format, type, coverage, or dependency gates.
+5. Tool autonomy is binary (auto vs approval); there is no per-tool policy,
+   execution budget, retry policy, or evaluation set.
 
 ---
 
@@ -89,13 +116,15 @@ M6  Safety Baseline        DP-01 DP-02 DP-03
 M7  Deployment Ready       DP-04 DP-05 DP-10
 M8  Admin Console          DP-07
 M9  Engineering Quality    DP-06 DP-08
-M10 Product Expansion      DP-09 DP-11 DP-12 DP-13
-M11 Commercialization      DP-14 DP-15
+M10 Autonomous Agent       DP-16 DP-17
+M11 Product Expansion      DP-09 DP-11 DP-12 DP-13
+M12 Commercialization      DP-14 DP-15
 ```
 
-Recommended order: finish the in-flight M6/M9 work, then **M7 -> M8 -> M10**.
-Do not start M8 before M6/M7, because the dashboard is not useful if the app
-cannot be exposed safely.
+Recommended order: finish the in-flight M6/M7 work, then **M10 (autonomous
+tool execution), then M11**. Do not start M10 before M7, because autonomous
+actions must run on a deployable, observable, tenant-tested stack. DP-06 and
+DP-08 can run in parallel with M7.
 
 ---
 
@@ -242,11 +271,11 @@ throttling, so credential stuffing and Groq quota burn are trivial.
 
 ---
 
-### M8 - Admin Analytics and Operations Console (P1, next product feature)
+### M8 - Admin Analytics and Operations Console (P1, implemented locally)
 
 | ID | Feature | Size | Depends on | Status |
 |---|---|---|---|---|
-| DP-07 | Admin analytics and audit console | M | DP-04, DP-10 | In progress |
+| DP-07 | Admin analytics and audit console | M | DP-04, DP-10 | In review |
 
 **Why now:** it is Phase 10 in the roadmap, the backend is scaffolded, and it
 makes existing data (conversations, CSAT, escalations, approvals, audit logs)
@@ -336,7 +365,65 @@ useful to operators.
 
 ---
 
-### M10 - Product Expansion (P2)
+### M10 - Autonomous Tool Execution (P1, first major product priority)
+
+| ID | Feature | Size | Depends on | Status |
+|---|---|---|---|---|
+| DP-16 | Risk-based autonomous tool execution | L | DP-02, DP-04, DP-08, DP-10 | Next |
+| DP-17 | Advanced RAG and grounded-answer evals | M | DP-08, DP-10 | Planned |
+
+#### DP-16 - Risk-based autonomous tool execution
+
+**Problem:** tools exist, but the agent can only suggest or wait for a human
+approval. There is no policy for which tools may run automatically, no execution
+budget, no retry/idempotency contract, and no eval set proving the agent picks
+the right tool with the right arguments. Without that, "autonomous" means
+"unsafe", and "approval-only" means "not autonomous".
+
+**Scope**
+- Add `autonomy_mode` per tool: `suggest`, `approve`, `auto`. Default high-risk
+  tools to `approve`; only low-risk read/update tools may be `auto`.
+- Add an org-level policy: allowed tools, per-conversation action budget,
+  per-tool rate limit, and a kill switch.
+- Make execution deterministic: schema validation, ownership checks,
+  idempotency key, timeout, bounded retries, and a ledger row before and after.
+- Verify after execution: never claim success unless the ledger says
+  `succeeded`; surface partial failures and compensation notes.
+- Route approvals to a queue with expiry, assignee, reason, and audit trail.
+- Add a golden eval set (30-50 scenarios) for tool selection, argument
+  correctness, false-execution rate, and refusal behavior.
+- Metrics: tool success rate, p95 latency, approval rate, auto-execution rate,
+  actions per conversation.
+
+**Acceptance criteria**
+- [ ] Low-risk actions run without approval; high-risk actions still require it
+- [ ] Zero cross-tenant or unauthorized executions in the tenant test matrix
+- [ ] Every execution is idempotent and has before/after audit rows
+- [ ] The reply claims completion only when the execution succeeded
+- [ ] Eval thresholds are met and run in CI
+- [ ] Kill switch stops autonomous actions without a deploy
+
+#### DP-17 - Advanced RAG and grounded-answer evals
+
+**Problem:** retrieval works, but quality is unmeasured. There is no hybrid
+search, reranker, freshness signal, or refusal eval, so answers can be stale or
+unsupported and nobody notices.
+
+**Scope**
+- Hybrid retrieval (keyword + vector) with a reranker and per-tenant filters.
+- Document versioning/freshness and citation-to-chunk integrity.
+- Explicit "not enough information" behavior and escalation when grounding fails.
+- Eval set for answer accuracy, citation precision, and refusal correctness.
+
+**Acceptance criteria**
+- [ ] Hybrid retrieval beats vector-only on the eval set
+- [ ] Every factual claim maps to a citation or is refused
+- [ ] Stale documents are excluded or flagged
+- [ ] RAG evals run in CI with a recorded score
+
+---
+
+### M11 - Product Expansion (P2)
 
 | ID | Feature | Size | Depends on | Status |
 |---|---|---|---|---|
@@ -385,7 +472,7 @@ deterministic, and macros are tenant-scoped.
 
 ---
 
-### M11 - Commercialization (P2, optional)
+### M12 - Commercialization (P2, optional)
 
 | ID | Feature | Size | Depends on | Status |
 |---|---|---|---|---|
@@ -408,6 +495,9 @@ deterministic, and macros are tenant-scoped.
 | Single LLM provider | Outage = no AI replies | Provider abstraction + fallback in DP-08 | Engineering |
 | No email provider | No self-serve recovery | DP-09 with console/SMTP dev driver | Product |
 | Dead agent orchestration | Maintenance hazard | Removed in DP-06; keep the live `workflow.py` path | Engineering |
+| Autonomous tool execution | Wrong action, duplicate refund, tenant leak | DP-16: risk policy, idempotency, budgets, kill switch, eval gates | Engineering |
+| Unmeasured RAG quality | Stale or unsupported answers | DP-17: hybrid retrieval, freshness, refusal evals | Engineering |
+| Scope creep into multi-agent / billing | Delays the differentiator | Treat as non-goals until DP-16 and DP-17 ship | Product |
 
 ---
 
@@ -449,21 +539,19 @@ Example: `feat(analytics): correct KPIs and enable admin router` + `Fixes #7`.
 
 ## 9. Immediate next actions
 
-The tree already contains uncommitted hardening work. Stabilize it before
-starting anything new:
-
-1. Run `ruff format` on `support.py` and the other drifting files, then rerun
-   the backend suite (currently 53 passing) and the frontend suite (14 passing).
-2. Review the uncommitted diff and commit it as one or two focused commits
-   (`feat(security): add rate limiting and security headers`,
-   `refactor(agent): remove unused graph orchestration`).
-3. Finish DP-02 gaps: staff chat send, customer/staff voice transcription,
+1. Review and commit the operations-console work as
+   `feat(analytics): add operations console and fix KPI metrics`.
+2. Finish DP-02 gaps: staff chat send, customer/staff voice transcription,
    `Retry-After` response header, Redis-outage fallback test.
-4. Finish DP-03 gaps: header regression tests, explicit production CORS
+3. Finish DP-03 gaps: header regression tests, explicit production CORS
    methods/headers.
-5. DP-01: make CI green and add format/type/coverage gates.
-6. DP-07: fix the KPI defects and persist `AgentRun`, then build the dashboard
-   UI.
-7. DP-04/DP-05: production images, migration job, secret store, runbook.
+4. DP-01: fix the Actions `startup_failure` and add format/type/coverage/
+   dependency gates.
+5. DP-04/DP-05/DP-10: production images, migration job, secret store, runbook,
+   and a Postgres + pgvector CI job.
+6. DP-08: structured logs, request IDs, per-tool metrics, and the eval harness.
+7. DP-16: implement risk-based autonomy, idempotency, and the tool eval set.
+8. DP-17: hybrid retrieval, reranking, and grounded-answer evals.
 
-Create GitHub issues for DP-01, DP-02, DP-03 and DP-07, and link this plan.
+Create GitHub issues for DP-01, DP-02, DP-03, DP-07, DP-16, and DP-17, then
+link each issue back to this plan.
